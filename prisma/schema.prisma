@@ -1,0 +1,184 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  COMPLETED
+  CANCELLED
+}
+
+enum RegistrationStatus {
+  REGISTERED
+  CANCELLED
+}
+
+enum SentimentLabel {
+  POSITIF
+  NEGATIF
+}
+
+enum ImageGenerationStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum ChatChannel {
+  WEB
+  TELEGRAM
+}
+
+// ==========================================
+// 8 TABEL DATABASE (WBS 4.1.2)
+// ==========================================
+
+// 1. Tabel Events
+model Event {
+  id              String      @id @default(uuid())
+  title           String
+  slug            String      @unique
+  description     String      @db.Text
+  theme           String // Tema event (mis. Kopi, Rempah, Kuliner Nusantara)
+  collaborator    String? // Nama kolaborator (opsional)
+  location        String // Mis. "Javara Store Kemang" atau lokasi mitra
+  isFlagshipStore Boolean     @default(false) @map("is_flagship_store")
+  eventDate       DateTime    @map("event_date")
+  startTime       String      @map("start_time") // Format "HH:mm"
+  endTime         String      @map("end_time") // Format "HH:mm"
+  targetQuota     Int         @map("target_quota")
+  status          EventStatus @default(PUBLISHED)
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  registrations Registration[]
+  feedbacks     Feedback[]
+  promoDrafts   PromoDraft[]
+
+  @@map("events")
+}
+
+// 2. Tabel Registrations (Pendaftaran Peserta)
+model Registration {
+  id                  String             @id @default(uuid())
+  eventId             String             @map("event_id")
+  fullName            String             @map("full_name")
+  email               String
+  phone               String
+  telegramOptIn       Boolean            @default(false) @map("telegram_opt_in")
+  telegramLinkToken   String?            @unique @map("telegram_link_token") // Token deep link t.me/<bot>?start=<token>
+  remindedAt          DateTime?          @map("reminded_at") // Penanda reminder H-1 terkirim (WBS 4.7.5)
+  feedbackRequestedAt DateTime?          @map("feedback_requested_at") // Penanda permintaan feedback H+1 (WBS 4.7.8)
+  status              RegistrationStatus @default(REGISTERED)
+  registeredAt        DateTime           @default(now()) @map("registered_at")
+
+  event        Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  attendance   Attendance?
+  feedback     Feedback?
+  telegramLink TelegramLink?
+
+  // Mencegah pendaftaran ganda pada event yang sama (WBS 4.2.2)
+  @@unique([eventId, email])
+  @@map("registrations")
+}
+
+// 3. Tabel Attendances (Kehadiran Peserta)
+model Attendance {
+  id             String    @id @default(uuid())
+  registrationId String    @unique @map("registration_id")
+  attended       Boolean   @default(false)
+  checkedInAt    DateTime? @map("checked_in_at")
+  markedBy       String?   @map("marked_by") // ID/nama admin yang menandai hadir
+
+  registration Registration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+
+  @@map("attendances")
+}
+
+// 4. Tabel Feedbacks (Umpan Balik H+1 & Hasil Klasifikasi Sentimen — WBS 4.1.2 & 9)
+model Feedback {
+  id             String          @id @default(uuid())
+  eventId        String          @map("event_id")
+  registrationId String?         @unique @map("registration_id") // Opsional agar data seed tanpa relasi tetap bisa masuk
+  feedbackText   String          @map("feedback_text") @db.Text
+  sentiment      SentimentLabel? // POSITIF atau NEGATIF (hasil /predict-sentiment)
+  confidence     Float? // Skor confidence model sentimen (0.0 - 1.0)
+  submittedAt    DateTime        @default(now()) @map("submitted_at")
+
+  event        Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registration Registration? @relation(fields: [registrationId], references: [id], onDelete: SetNull)
+
+  @@map("feedbacks")
+}
+
+// 5. Tabel PromoDrafts (Riwayat Generator Konten Promosi — WBS 4.1.2, 4.4.3, 4.5.3)
+model PromoDraft {
+  id            String                @id @default(uuid())
+  eventId       String                @map("event_id")
+  caption       String                @db.Text
+  captionModel  String                @map("caption_model") // Mis. "gemini-2.5-flash", "claude-3-5-sonnet", "template"
+  imageModel    String?               @map("image_model") // Model gambar hasil routing (WBS 7.2.3)
+  imageStatus   ImageGenerationStatus @default(PENDING) @map("image_status")
+  imagePath4x5  String?               @map("image_path_4x5") // Path Cloud Storage: drafts/{eventId}/{draftId}-4x5.png
+  imagePath9x16 String?               @map("image_path_9x16") // Path Cloud Storage: drafts/{eventId}/{draftId}-9x16.png
+  createdAt     DateTime              @default(now()) @map("created_at")
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@map("promo_drafts")
+}
+
+// 6. Tabel Admins (Autentikasi Admin — WBS 4.1.2 & 4.3.1)
+model Admin {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("admins")
+}
+
+// 7. Tabel TelegramLinks (Penautan Bot & Status Menunggu Feedback — WBS 4.1.2 & 4.7)
+model TelegramLink {
+  id                      String    @id @default(uuid())
+  registrationId          String?   @unique @map("registration_id")
+  chatId                  String    @unique @map("chat_id") // Telegram chat_id
+  telegramUsername        String?   @map("telegram_username")
+  awaitingFeedback        Boolean   @default(false) @map("awaiting_feedback") // True saat menunggu balasan H+1 (WBS 4.7.8)
+  awaitingFeedbackEventId String?   @map("awaiting_feedback_event_id")
+  feedbackExpiresAt       DateTime? @map("feedback_expires_at") // Berlaku 48 jam (WBS 4.7.8)
+  linkedAt                DateTime  @default(now()) @map("linked_at")
+  updatedAt               DateTime  @updatedAt @map("updated_at")
+
+  registration Registration? @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+
+  @@map("telegram_links")
+}
+
+// 8. Tabel ChatLogs (Riwayat Percakapan Widget Web & Telegram — WBS 4.1.2 & 6.4.2)
+model ChatLog {
+  id               String      @id @default(uuid())
+  channel          ChatChannel // WEB atau TELEGRAM
+  sessionId        String      @map("session_id") // Anonim session_id (web) atau chat_id (Telegram)
+  eventId          String?     @map("event_id") // Konteks event yang sedang dibuka (opsional)
+  userMessage      String      @map("user_message") @db.Text
+  predictedIntent  String?     @map("predicted_intent") // tanya_event, cara_daftar, info_javara, hubungi_admin, di_luar_konteks
+  intentConfidence Float?      @map("intent_confidence")
+  botReply         String      @map("bot_reply") @db.Text
+  responseModel    String?     @map("response_model") // Mis. "rule-based", "ollama-gemma", "gemini-2.5-flash"
+  latencyMs        Int?        @map("latency_ms")
+  createdAt        DateTime    @default(now()) @map("created_at")
+
+  @@map("chat_logs")
+}
