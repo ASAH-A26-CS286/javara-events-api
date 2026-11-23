@@ -2,8 +2,9 @@
 
 - **ID Tim:** A26-CS286
 - **Referensi WBS:** 1.1.3 (PJ: Bardana · Pendukung: Naufal, Aminadab, Krisna · Sinkronisasi FE: Farrel, DS: Zaky)
-- **Versi:** v1.0-draft (21 November 2026)
-- **Status:** Menunggu review & kesepakatan tim (target final: 23 November 2026)
+- **Versi:** v1.1-draft (24 November 2026)
+- **Status:** Menunggu review & kesepakatan tim (target final awal: 23 November 2026)
+- **Perubahan v1.1:** aturan umum BE ↔ AI (format error, anggaran waktu, `X-Request-Id`, mode mock, WIB) di §2.0; status per rasio di `/generate-image`; skema `session_id`, `registered_events`, dan nilai `route` di `/chat`; penanganan feedback yang gagal diklasifikasi; detail endpoint BE yang memanggil AI (§4.1); pemetaan error AI → BE (§5.2); kode `AI_SERVICE_UNAVAILABLE` menggantikan `AI_QUOTA_EXCEEDED`; pertanyaan konfirmasi baru (§6 poin 5). Bagian yang ditandai **(usulan v1.1)** belum final sampai disepakati.
 
 ---
 
@@ -22,6 +23,7 @@
 | :--- | :--- | :--- |
 | **FE ke BE (Endpoint Admin)** | `Authorization: Bearer <jwt_token>` | Wajib untuk semua endpoint manajemen event, pendaftar, kehadiran, generator promosi, dan dashboard admin. |
 | **BE ke AI Service** | `X-API-Key: <AI_INTERNAL_API_KEY>` | Wajib untuk semua endpoint AI kecuali `GET /health`. Permintaan tanpa key atau key salah ditolak dengan HTTP `401`. |
+| **BE ke AI Service (Tracing)** *(usulan v1.1)* | `X-Request-Id: <uuid-v4>` | Dibuat BE per request masuk dan diteruskan ke AI service. AI service mencatatnya di log dan mengembalikannya di header respons. BE menyimpannya di `chat_logs` / `promo_drafts` untuk penelusuran error lintas layanan. |
 | **Telegram ke BE (Webhook)** | `X-Telegram-Bot-Api-Secret-Token: <secret>` | Verifikasi keaslian payload webhook Telegram. |
 | **Cloud Scheduler ke BE (Internal Job)** | `X-Internal-Job-Key: <INTERNAL_JOB_KEY>` | Melindungi endpoint job harian reminder H-1 dan feedback H+1. |
 
@@ -60,7 +62,7 @@
 ```
 
 ### 1.4 Konvensi Tipe Data
-- **Format Tanggal & Waktu:** ISO 8601 UTC (`YYYY-MM-DDTHH:mm:ssZ`), misal `2026-12-05T03:00:00Z` (tampilan lokal WIB di sisi FE/bot).
+- **Format Tanggal & Waktu:** ISO 8601 UTC (`YYYY-MM-DDTHH:mm:ssZ`), misal `2026-12-05T03:00:00Z`. Payload API selalu UTC; teks yang **dibaca manusia** ditulis dalam WIB (`Asia/Jakarta`, UTC+7). Aturan ini berlaku untuk FE, bot Telegram, **dan teks buatan AI service** (caption, teks yang ditempel di gambar, balasan `/chat`). Contoh: `2026-12-05T03:00:00Z` ditulis "Sabtu, 5 Desember 2026 pukul 10.00 WIB".
 - **Penamaan Field JSON:** `snake_case` pada seluruh payload BE dan AI Service agar konsisten antara PostgreSQL/Prisma, Python/FastAPI, dan dataset Data Science.
 - **Enum Lokasi Event (`location_type`):** `javara_store_kemang` | `partner_location`
 - **Enum Status Event (`status`):** `draft` | `published` | `ongoing` | `completed` | `cancelled`
@@ -72,6 +74,30 @@
 ## 2. Kontrak BE <-> AI Service (`javara-events-ai`)
 
 Semua endpoint di bawah ini memerlukan header `X-API-Key` (kecuali `GET /health`) dan `Content-Type: application/json`.
+
+### 2.0 Aturan Umum BE ↔ AI Service *(usulan v1.1)*
+
+**a. Format error.** Seluruh error dari `javara-events-ai` memakai format standar §1.3, termasuk error validasi. FastAPI secara bawaan mengembalikan `{"detail": [...]}` untuk error validasi, sehingga AI service **wajib** memasang exception handler untuk `RequestValidationError` dan `HTTPException`. Daftar `error.code` dari AI service dan cara BE menerjemahkannya ada di §5.2.
+
+**b. Kuota habis bukan error.** Pada endpoint yang punya rantai fallback (`/generate-caption`, `/generate-image`, dan `/chat` route `rag`), kuota habis, error, atau timeout provider eksternal ditangani di dalam AI service. Hasilnya dilaporkan lewat `fallback_used: true` dan `model_used` (mis. `template`) dengan HTTP `200`. AI service hanya mengembalikan error bila seluruh rantai, termasuk langkah template/background default, gagal.
+
+**c. Anggaran waktu.** AI service harus mengembalikan respons (termasuk hasil fallback terakhir) **sebelum** timeout BE habis. Caranya: AI service menerapkan batas waktu total internal (*deadline*) = timeout BE − 3 detik. Rincian per langkah di bawah adalah usulan dan disesuaikan setelah uji cold start Cloud Run & Ollama.
+
+| Endpoint | Timeout BE | Deadline AI | Rincian langkah (usulan) |
+| :--- | :--- | :--- | :--- |
+| `/predict-intent`, `/predict-sentiment` | 5 s | 4 s | Model lokal, tanpa fallback |
+| `/predict-sentiment/batch` | 60 s | 57 s | Maks 100 item per request |
+| `/generate-caption` | 25 s | 22 s | Gemini 10 s → Claude 10 s → template (instan) |
+| `/generate-image` | 45 s | 42 s | Kedua rasio diproses paralel; per rasio: Gemini utama 18 s → Gemini cadangan 18 s → background default; Pillow ≤ 3 s |
+| `/chat` | 30 s | 27 s | Intent < 1 s; route `rag`: SLM 17 s → Gemini 8 s → template |
+
+**d. Retry di BE.** BE **tidak** mengulang otomatis `/generate-caption`, `/generate-image`, dan `/chat` (biaya kuota & pengguna sedang menunggu). `/predict-sentiment` boleh diulang 1× untuk `502`/`504`; jika tetap gagal, lihat penanganan di §2.3.
+
+**e. Stateless.** AI service tidak menyimpan state antar-request dan tidak mengakses database. Semua konteks yang dibutuhkan (data event, urutan generate, konteks chat) dikirim BE di setiap request.
+
+**f. Mode mock (WBS 6.1.1).** Selama model asli belum siap, AI service dapat berjalan dalam mode mock yang mengembalikan respons statis sesuai kontrak ini dengan `model_used: "mock"`. Bentuk respons mock wajib identik dengan respons asli agar BE tidak perlu diubah saat mock diganti.
+
+**g. Header tracing.** AI service mencatat `X-Request-Id` dari BE di setiap baris log dan mengembalikannya di header respons (§1.2).
 
 ### 2.1 Health Check
 - **Endpoint:** `GET /health`
@@ -121,7 +147,9 @@ Semua endpoint di bawah ini memerlukan header `X-API-Key` (kecuali `GET /health`
 ```
 > **Aturan Nilai:**
 > - Daftar 5 intent valid: `tanya_event`, `cara_daftar`, `info_javara`, `hubungi_admin`, `di_luar_konteks`.
-> - Jika `confidence < threshold`, maka `is_confident` bernilai `false` dan sistem mengarahkan ke klarifikasi atau `di_luar_konteks`.
+> - Jika `confidence < threshold`, maka `is_confident` bernilai `false` dan `/chat` menjawab dengan klarifikasi (`route: "clarification"`, lihat §2.6).
+> - `text`: string 1–500 karakter setelah di-*trim* *(usulan v1.1)*.
+> - BE **tidak** memanggil `/predict-intent` dalam alur produksi, karena klasifikasi intent sudah dilakukan di dalam `/chat`. Endpoint ini dipakai untuk uji/evaluasi model dan demo *(usulan v1.1)*.
 
 ---
 
@@ -152,6 +180,18 @@ Semua endpoint di bawah ini memerlukan header `X-API-Key` (kecuali `GET /health`
 - **Endpoint:** `POST /predict-sentiment/batch`
 - **Request Body:** `{ "items": [{ "id": "fb_001", "text": "..." }] }`
 - **Response `200 OK`:** `{ "results": [{ "id": "fb_001", "sentiment": "positif", "confidence": 0.94 }], "model_used": "tfidf-logreg-sentiment-v1" }`
+
+> **Aturan Nilai *(usulan v1.1)*:**
+> - `text`: string 1–1.000 karakter setelah di-*trim*. Teks kosong ditolak `422 VALIDATION_ERROR`.
+> - `event_id` opsional dan hanya dipakai untuk log; tidak memengaruhi hasil klasifikasi.
+> - `label` bersifat informatif dan tidak disimpan BE; label UI "Hasil klasifikasi model AI" diatur BE/FE (§3.2).
+> - `/predict-sentiment/batch`: maks 100 item per request; urutan `results` mengikuti `items`.
+
+> **Penanganan Gagal di BE *(usulan v1.1)*:**
+> 1. Jika `/predict-sentiment` tetap gagal setelah 1× ulang, feedback **tetap disimpan** di `feedbacks` dengan `sentiment = null` dan `confidence = null`.
+> 2. Bot tetap membalas terima kasih dan status menunggu feedback tetap dihapus. Peserta tidak perlu tahu bahwa klasifikasi gagal.
+> 3. Feedback dengan `sentiment = null` diklasifikasi ulang oleh skrip backfill (WBS 4.4.1) memakai `/predict-sentiment/batch`.
+> 4. Feedback yang belum terklasifikasi tidak dihitung pada penyebut `positive_feedback_rate` (§3.1).
 
 ---
 
@@ -190,6 +230,13 @@ Semua endpoint di bawah ini memerlukan header `X-API-Key` (kecuali `GET /health`
   "latency_ms": 1820
 }
 ```
+> **Aturan Nilai *(usulan v1.1)*:**
+> - `caption`: teks polos maks 2.200 karakter (batas caption Instagram), boleh berisi emoji dan hashtag. Waktu event ditulis dalam WIB (§1.4).
+> - `model_used`: nama model teks Gemini atau Claude yang dipakai (ditetapkan di WBS 7.1.2), atau `template` bila jatuh ke caption template.
+> - `is_regenerate: true` berarti event sudah punya draft sebelumnya; AI service wajib menghasilkan variasi yang berbeda (mis. sudut penyampaian lain atau temperature lebih tinggi).
+> - `attempt` = urutan draft ke-n untuk event tersebut, dihitung BE. Nilai ini hanya dipakai untuk variasi dan log.
+> - **Batas generate dihitung dan ditegakkan oleh BE** (§4.1a), bukan oleh AI service.
+> - `registration_url` opsional.
 
 ---
 
@@ -221,29 +268,43 @@ Semua endpoint di bawah ini memerlukan header `X-API-Key` (kecuali `GET /health`
   "images": [
     {
       "ratio": "4:5",
+      "status": "success",
       "mime_type": "image/png",
       "width": 1080,
       "height": 1350,
-      "image_base64": "<base64-encoded-png>"
+      "image_base64": "<base64-encoded-png>",
+      "model_used": "gemini-2.5-flash-image",
+      "fallback_used": false,
+      "error": null
     },
     {
       "ratio": "9:16",
+      "status": "success",
       "mime_type": "image/png",
       "width": 1080,
       "height": 1920,
-      "image_base64": "<base64-encoded-png>"
+      "image_base64": "<base64-encoded-png>",
+      "model_used": "default-background",
+      "fallback_used": true,
+      "error": null
     }
   ],
-  "model_used": "imagen-3 / gemini-image",
-  "fallback_used": false,
   "disclaimer": "Draft AI — wajib ditinjau",
   "latency_ms": 6420
 }
 ```
+> **Aturan Nilai *(usulan v1.1)*:**
+> - `ratios`: subset unik dari `["4:5", "9:16"]`, minimal 1. Satu rasio saja dipakai saat mengulang gambar yang gagal (§4.1b). Urutan `images` mengikuti `ratios`.
+> - `model_used` dan `fallback_used` dicatat **per gambar**, karena tiap rasio bisa jatuh ke langkah fallback yang berbeda. `model_used` berisi nama model gambar Gemini (ditetapkan di WBS 7.2.2) atau `default-background`.
+> - `status: "failed"` hanya jika seluruh rantai termasuk background default gagal untuk rasio tersebut. Pada item itu, `mime_type`, `width`, `height`, `image_base64`, dan `model_used` bernilai `null`, dan `error` berisi `{ "code": "IMAGE_PIPELINE_FAILED", "message": "..." }`.
+> - HTTP `200` selama minimal satu rasio berhasil; jika semua rasio gagal → `500 INTERNAL_ERROR`.
+> - Teks yang ditempel di gambar menulis waktu dalam WIB (§1.4).
+> - Ukuran: maks 5 MB per gambar setelah decode, sehingga respons total ≈ ≤ 14 MB (base64 menambah ±33%). Ini masih di bawah batas respons Cloud Run 32 MiB, tetapi HTTP client BE (mis. axios) perlu menaikkan `maxContentLength`.
+
 > **Alur di Back-End (WBS 4.5.2 – 4.5.5):**
-> 1. BE memvalidasi `mime_type === "image/png"` dan ukuran hasil decode maksimal `5 MB` per gambar.
-> 2. BE mengunggah kedua gambar ke Cloud Storage privat dengan pola path: `drafts/{eventId}/{draftId}-4x5.png` dan `drafts/{eventId}/{draftId}-9x16.png`.
-> 3. Jika upload ke Cloud Storage gagal, caption tetap tersimpan di `promo_drafts`, status gambar dicatat `"failed"`, dan admin dapat mengulang generate gambar.
+> 1. Untuk setiap item `status: "success"`, BE memvalidasi `mime_type === "image/png"`, dimensi sesuai rasio, dan ukuran hasil decode maksimal `5 MB`.
+> 2. BE mengunggah gambar yang lolos validasi ke Cloud Storage privat dengan pola path: `drafts/{eventId}/{draftId}-4x5.png` dan `drafts/{eventId}/{draftId}-9x16.png`.
+> 3. Jika satu rasio gagal (status `failed` dari AI service, gagal validasi, atau upload ke Cloud Storage gagal), caption tetap tersimpan di `promo_drafts`, status rasio tersebut dicatat `"failed"`, dan admin dapat mengulangnya lewat `POST /api/v1/promo-drafts/:draftId/retry-image` (§4.1b).
 
 ---
 
@@ -257,7 +318,7 @@ Semua endpoint di bawah ini memerlukan header `X-API-Key` (kecuali `GET /health`
 {
   "message": "Apa aja produk unggulan di Javara Store Kemang?",
   "channel": "web",
-  "session_id": "anon_web_8921a",
+  "session_id": "web_3f2b8c1e-7a4d-4e2b-9c11-5d0e6f7a8b9c",
   "telegram_chat_id": null,
   "event_context": {
     "current_event": {
@@ -288,12 +349,36 @@ Semua endpoint di bawah ini memerlukan header `X-API-Key` (kecuali `GET /health`
 > - Pada kanal `web`: `current_event` diisi event yang sedang dibuka peserta (jika di halaman detail event) atau `null` (jika di halaman daftar event); `registered_events` bernilai `[]`.
 > - Pada kanal `telegram`: `telegram_chat_id` diisi ID chat peserta; `registered_events` diisi daftar event yang didaftarkan oleh akun Telegram tersebut; `current_event` bernilai `null`.
 
+> **Aturan Nilai Request *(usulan v1.1)*:**
+> - `message`: string 1–500 karakter setelah di-*trim*. BE memvalidasi batas yang sama dengan Joi sebelum memanggil AI.
+> - `session_id`: `web_<uuid-v4>` (kanal web; UUID dibuat FE, lihat §4.1d) atau `tg_<telegram_chat_id>` (kanal Telegram). Nilai ini hanya untuk log dan korelasi.
+> - **Satu giliran (*single-turn*):** AI service tidak menerima dan tidak menyimpan riwayat percakapan; setiap pesan diproses mandiri. Balasan klarifikasi harus bisa dipahami tanpa konteks pesan sebelumnya (mis. meminta pengguna menulis ulang pertanyaan secara lengkap).
+> - `upcoming_events`: event berstatus `published` dengan `scheduled_at` setelah waktu sekarang, diurutkan dari yang paling dekat, maks 5 item.
+> - `registered_events` (hanya kanal `telegram`): event yang didaftarkan akun Telegram tersebut dengan status `published` atau `ongoing`, diurutkan dari yang paling dekat, maks 5 item. Bentuk item sama dengan `current_event`:
+
+```json
+"registered_events": [
+  {
+    "id": "evt_001",
+    "title": "Workshop Fermentasi Pangan Nusantara",
+    "theme": "Kuliner & Fermentasi",
+    "scheduled_at": "2026-12-05T03:00:00Z",
+    "location_type": "javara_store_kemang",
+    "location_name": "Javara Store Kemang, Jakarta Selatan",
+    "collaborator": "Chef Budi",
+    "status": "published",
+    "registration_url": "https://javara-events.web.app/events/evt_001"
+  }
+]
+```
+
 **Response `200 OK`**
 ```json
 {
   "reply": "Javara Store Kemang menghadirkan berbagai produk pangan natural, organik, dan artisan Indonesia seperti rempah, madu hutan, beras warisan, serta ruang pengalaman Javara Culture. Yuk mampir juga ke event terdekat kami: Workshop Fermentasi Pangan Nusantara pada 5 Desember 2026!",
   "intent": "info_javara",
   "confidence": 0.89,
+  "is_confident": true,
   "route": "rag",
   "model_used": "javara-slm-qwen-3b",
   "fallback_used": false,
@@ -305,8 +390,17 @@ Semua endpoint di bawah ini memerlukan header `X-API-Key` (kecuali `GET /health`
 > - `tanya_event` -> dijawab dari `event_context` tanpa LLM (`route: "event_context"`, `model_used: "rule-based"`).
 > - `cara_daftar` -> dijawab template + tautan pendaftaran (`route: "template"`).
 > - `info_javara` -> RAG + SLM self-host -> fallback Gemini -> fallback template (`route: "rag"`).
-> - `hubungi_admin` -> jika `channel: "telegram"`, `escalate_to_admin: true` (BE meneruskan pesan ke grup Telegram admin); jika `channel: "web"`, `escalate_to_admin: false` dan `reply` mengarahkan pengguna ke bot Telegram (WBS 4.8.1).
+> - `hubungi_admin` -> `route: "escalate"`. Jika `channel: "telegram"`, `escalate_to_admin: true` (BE meneruskan pesan ke grup Telegram admin); jika `channel: "web"`, `escalate_to_admin: false` dan `reply` mengarahkan pengguna ke bot Telegram (WBS 4.8.1).
 > - `di_luar_konteks` -> penolakan sopan tanpa LLM (`route: "out_of_scope"`).
+> - `is_confident: false` (confidence di bawah ambang) -> `route: "clarification"` tanpa LLM. `intent` tetap berisi intent dengan skor tertinggi, dan `reply` meminta pengguna memperjelas pertanyaan sambil menyebut topik yang bisa dibantu *(usulan v1.1)*.
+
+> **Aturan Nilai Response *(usulan v1.1)*:**
+> - `route`: `event_context` | `template` | `rag` | `escalate` | `out_of_scope` | `clarification`.
+> - `model_used`: `rule-based` | `template` | nama SLM (mis. `javara-slm-qwen-3b`) | nama model Gemini | `mock`.
+> - Jika route `rag` jatuh ke jawaban template, `route` tetap `rag`, `model_used: "template"`, dan `fallback_used: true`.
+> - `reply`: teks polos tanpa Markdown/HTML, maks 1.000 karakter, boleh berisi baris baru. Waktu ditulis dalam WIB (§1.4). BE mengirimnya ke Telegram **tanpa** `parse_mode`.
+> - `latency_ms`: total waktu proses di AI service.
+> - Seluruh metadata log (`intent`, `confidence`, `is_confident`, `route`, `model_used`, `fallback_used`, `latency_ms`) dikembalikan di respons ini, lalu BE yang menyimpannya ke `chat_logs` (§4.1f). Dengan demikian, "log dikirim ke BE" pada WBS 6.4.2 berarti log dikembalikan lewat respons; AI service tidak memanggil BE.
 
 ---
 
@@ -327,7 +421,7 @@ Semua endpoint dashboard memerlukan `Authorization: Bearer <jwt_token>`.
 - $\text{attendance\_rate} = \frac{\text{total\_attendances}}{\text{total\_registrations}}$ (jika pendaftar 0, hasil `null`)
 - $\text{achievement\_rate} = \frac{\text{total\_attendances}}{\text{target\_participants}}$ (jika target 0, hasil `null`)
 - $\text{no\_show\_rate} = 1 - \text{attendance\_rate}$
-- $\text{positive\_feedback\_rate} = \frac{\text{total\_positive\_feedbacks}}{\text{total\_feedbacks}}$ (jika total feedback 0, hasil `null`)
+- $\text{positive\_feedback\_rate} = \frac{\text{total\_positive\_feedbacks}}{\text{total\_feedbacks} - \text{unclassified\_feedbacks}}$ (jika penyebut 0, hasil `null`). Feedback dengan `sentiment = null` (gagal diklasifikasi, lihat §2.3) tidak dihitung pada penyebut, tetapi tetap tercatat di `total_feedbacks` dan `unclassified_feedbacks` *(usulan v1.1)*.
 
 **Response `200 OK`**
 ```json
@@ -353,6 +447,7 @@ Semua endpoint dashboard memerlukan `Authorization: Bearer <jwt_token>`.
       "achievement_rate": 0.7224,
       "no_show_rate": 0.15,
       "total_feedbacks": 1240,
+      "unclassified_feedbacks": 0,
       "positive_feedback_rate": 0.82
     },
     "location_comparison": [
@@ -412,7 +507,7 @@ Semua endpoint dashboard memerlukan `Authorization: Bearer <jwt_token>`.
 - **Endpoint:** `GET /api/v1/feedbacks` (atau per event: `GET /api/v1/events/:eventId/feedbacks`)
 - **Query Parameters (opsional):**
   - `event_id`: string
-  - `sentiment`: `positif` | `negatif`
+  - `sentiment`: `positif` | `negatif` | `belum_terklasifikasi` (feedback dengan `sentiment = null`; item tersebut memiliki `sentiment` dan `confidence` bernilai `null`) *(usulan v1.1)*
   - `limit`: integer (default: `20`, maks: `100`)
   - `page`: integer (default: `1`)
 
@@ -427,6 +522,7 @@ Semua endpoint dashboard memerlukan `Authorization: Bearer <jwt_token>`.
       "total": 40,
       "positif": 34,
       "negatif": 6,
+      "belum_terklasifikasi": 0,
       "positive_feedback_rate": 0.85
     },
     "items": [
@@ -472,14 +568,116 @@ Untuk sinkronisasi dengan *Front-End* (Farrel), Telegram, dan Cloud Scheduler:
 | **Promo Drafts** | `GET /api/v1/events/:eventId/promo-drafts` | Admin | 4.4.3 | Riwayat draft promosi + signed URL berumur 15 menit |
 | **Promo Drafts** | `PATCH /api/v1/promo-drafts/:draftId` | Admin | 4.4.3 | Simpan suntingan caption oleh admin |
 | **Promo Drafts** | `GET /api/v1/promo-drafts/:draftId/download` | Admin | 4.5.4 | Hasilkan signed URL baru (15 menit) untuk pratinjau/unduh PNG (`?ratio=4:5` atau `9:16`) |
+| **Promo Drafts** | `POST /api/v1/promo-drafts/:draftId/retry-image` | Admin | 4.5.5 | Ulang generate + upload gambar untuk rasio berstatus `failed` pada draft yang sama *(usulan v1.1)* |
 | **Chat Web** | `POST /api/v1/chat` | Publik (Rate-limited) | 4.8.1 | Widget chat "Tanya Javara" anonim -> BE kirim konteks event ke AI `/chat` -> log ke `chat_logs` |
 | **Telegram** | `POST /api/v1/telegram/webhook` | Telegram Secret | 4.7.2 | Penautan `/start <token>`, `/stop`, balasan feedback H+1, & penerusan pesan ke `/chat` |
 | **Jobs** | `POST /api/v1/internal/jobs/reminder-h1` | Internal Job Key | 4.7.5 | Trigger Cloud Scheduler harian untuk reminder H-1 |
 | **Jobs** | `POST /api/v1/internal/jobs/feedback-h1` | Internal Job Key | 4.7.8 | Trigger Cloud Scheduler harian untuk permintaan feedback H+1 |
 
+### 4.1 Detail Endpoint BE yang Memanggil AI Service *(usulan v1.1)*
+
+#### a. `POST /api/v1/events/:eventId/promo-drafts/generate`
+- **Request Body:** kosong (`{}`). BE mengambil data event dari database lalu menyusun payload `/generate-caption` dan `/generate-image`.
+- **Alur:**
+  1. Cek batas generate: maks **10 draft per event per hari (WIB)**, dihitung dari `promo_drafts`. Jika terlampaui → `429 GENERATE_LIMIT_EXCEEDED`.
+  2. Panggil `/generate-caption` dan `/generate-image` (`ratios: ["4:5", "9:16"]`) secara **paralel**. `is_regenerate` = `true` jika event sudah punya draft; `attempt` = jumlah draft event tersebut + 1.
+  3. Caption wajib ada. Jika `/generate-caption` gagal (error/timeout), draft tidak disimpan, hasil gambar dibuang, dan BE mengembalikan error sesuai §5.2.
+  4. Jika caption berhasil, draft disimpan. Setiap rasio gambar yang gagal berstatus `failed` dan dapat diulang lewat endpoint (b).
+  5. Generate ulang selalu membuat draft baru; draft lama tetap menjadi riwayat (WBS 4.5.3).
+- **Response `201 Created`:**
+```json
+{
+  "success": true,
+  "message": "Draft promosi berhasil dibuat",
+  "data": {
+    "id": "drf_014",
+    "event_id": "evt_001",
+    "attempt": 2,
+    "caption": "Penasaran bagaimana bahan lokal Indonesia diolah menjadi pangan fermentasi yang kaya rasa?...",
+    "caption_model_used": "gemini-2.5-flash",
+    "caption_fallback_used": false,
+    "images": [
+      {
+        "ratio": "4:5",
+        "status": "success",
+        "model_used": "gemini-2.5-flash-image",
+        "fallback_used": false,
+        "error_code": null,
+        "signed_url": "https://storage.googleapis.com/<bucket>/drafts/evt_001/drf_014-4x5.png?X-Goog-Signature=...",
+        "signed_url_expires_at": "2026-12-01T08:15:00Z"
+      },
+      {
+        "ratio": "9:16",
+        "status": "failed",
+        "model_used": "gemini-2.5-flash-image",
+        "fallback_used": false,
+        "error_code": "UPLOAD_FAILED",
+        "signed_url": null,
+        "signed_url_expires_at": null
+      }
+    ],
+    "disclaimer": "Draft AI — wajib ditinjau",
+    "created_at": "2026-12-01T08:00:00Z"
+  },
+  "meta": {
+    "timestamp": "2026-12-01T08:00:00.000Z"
+  }
+}
+```
+> `images[].error_code`: `AI_IMAGE_FAILED` (item `failed` dari AI service) | `INVALID_IMAGE` (gagal validasi tipe/ukuran/dimensi) | `UPLOAD_FAILED` (gagal upload ke Cloud Storage) | `AI_SERVICE_ERROR` / `AI_SERVICE_TIMEOUT` / `AI_SERVICE_UNAVAILABLE` (panggilan `/generate-image` gagal seluruhnya).
+
+#### b. `POST /api/v1/promo-drafts/:draftId/retry-image`
+- **Request Body (opsional):** `{ "ratios": ["9:16"] }`. Jika tidak dikirim, semua rasio berstatus `failed` pada draft tersebut diulang.
+- Hanya rasio berstatus `failed` yang boleh diulang; rasio `success` → `422 VALIDATION_ERROR`.
+- Memperbarui draft yang sama (tidak membuat draft baru) dan tidak dihitung ke batas 10 draft per hari, tetapi dibatasi maks **3 percobaan ulang per draft** (`429 GENERATE_LIMIT_EXCEEDED`).
+- **Response `200 OK`:** objek draft yang sama seperti (a).
+
+#### c. Data yang disimpan ke `promo_drafts` (acuan WBS 4.1.2 & 4.4.3)
+`event_id`, `event_snapshot` (payload event yang dikirim ke AI service), `attempt`, `caption_original` (hasil AI), `caption` (versi suntingan admin via `PATCH`), `caption_model_used`, `caption_fallback_used`, `caption_latency_ms`, per rasio (`4x5`, `9x16`): `image_path`, `image_status` (`pending` | `success` | `failed`), `image_error_code`, `image_model_used`, `image_fallback_used`; serta `image_latency_ms`, `image_retry_count`, `request_id`, `created_by` (ID admin), `created_at`, `updated_at`. Nama kolom final mengikuti skema Prisma (WBS 4.1.2).
+
+#### d. `POST /api/v1/chat` (kanal web)
+**Request Body**
+```json
+{
+  "message": "Apa aja produk unggulan di Javara Store Kemang?",
+  "session_id": "3f2b8c1e-7a4d-4e2b-9c11-5d0e6f7a8b9c",
+  "event_id": "evt_001"
+}
+```
+- `message`: wajib, 1–500 karakter setelah di-*trim*.
+- `session_id`: wajib, UUID v4 yang dibuat FE sekali per sesi tab browser (disimpan di `sessionStorage`). BE meneruskannya ke AI service sebagai `web_<uuid>`.
+- `event_id`: opsional; diisi saat pengguna berada di halaman detail event. BE menyusun `current_event` dan `upcoming_events` dari database. FE tidak pernah mengirim data event secara langsung.
+- Rate limit: maks 10 pesan per menit per IP dan per `session_id` → `429 RATE_LIMIT_EXCEEDED`.
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "message": "Balasan chatbot berhasil dibuat",
+  "data": {
+    "reply": "Javara Store Kemang menghadirkan berbagai produk pangan natural, organik, dan artisan Indonesia...",
+    "session_id": "3f2b8c1e-7a4d-4e2b-9c11-5d0e6f7a8b9c"
+  },
+  "meta": {
+    "timestamp": "2026-12-01T08:00:00.000Z"
+  }
+}
+```
+- Jika AI service gagal, BE mengembalikan error sesuai §5.2 dan FE menampilkan status gagal (WBS 3.2.6).
+
+#### e. Kanal Telegram (via `POST /api/v1/telegram/webhook`)
+- Pesan teks biasa (bukan perintah, bukan balasan saat status menunggu feedback) diteruskan ke `/chat` dengan `channel: "telegram"`, `session_id: "tg_<chat_id>"`, dan `registered_events` dari `telegram_links` → `registrations`.
+- Jika `escalate_to_admin: true`, BE meneruskan pesan beserta nama tampilan Telegram ke grup admin, lalu mengirim `reply` ke peserta.
+- Jika AI service gagal (§5.2), BE mengirim pesan tetap ke peserta: *"Maaf, layanan sedang sibuk. Coba lagi beberapa saat lagi ya."* BE tetap membalas webhook Telegram dengan HTTP `200`, dan error dicatat di `chat_logs.error_code`.
+
+#### f. Data yang disimpan ke `chat_logs`
+`channel`, `session_id`, `telegram_chat_id`, `message`, `reply`, `intent`, `confidence`, `is_confident`, `route`, `model_used`, `fallback_used`, `escalate_to_admin`, `latency_ms` (dari AI service), `error_code` (jika gagal), `request_id`, `created_at`. Seluruh metadata diambil dari respons `/chat` (§2.6).
+
 ---
 
 ## 5. Standar Kode HTTP & Penanganan Error
+
+### 5.1 Kode Error Back-End (BE -> FE)
 
 | HTTP Status | `error.code` | Penyebab | Penanganan di BE / FE |
 | :--- | :--- | :--- | :--- |
@@ -489,11 +687,27 @@ Untuk sinkronisasi dengan *Front-End* (Farrel), Telegram, dan Cloud Scheduler:
 | `404` | `NOT_FOUND` | `eventId`, `draftId`, atau `registrationId` tidak ditemukan | Tampilkan pesan data tidak ditemukan |
 | `409` | `DUPLICATE_REGISTRATION` | Kontak sudah terdaftar pada event yang sama | Tampilkan pesan "Kontak ini sudah terdaftar di event ini" |
 | `422` | `VALIDATION_ERROR` | Input gagal validasi Joi / Pydantic (kolom wajib kosong, `target_participants` tidak valid, teks chat terlalu panjang) | Sorot kolom yang salah dengan `error.details` |
-| `429` | `RATE_LIMIT_EXCEEDED` | Terlalu banyak request di `POST /api/v1/chat` atau batas generate promosi tercapai | Tampilkan pesan untuk menunggu sejenak |
+| `429` | `RATE_LIMIT_EXCEEDED` | Terlalu banyak request di `POST /api/v1/chat` | Tampilkan pesan untuk menunggu sejenak |
+| `429` | `GENERATE_LIMIT_EXCEEDED` | Batas generate draft per event per hari atau batas ulang gambar per draft tercapai (§4.1) *(usulan v1.1)* | Tampilkan pesan batas generate tercapai & kapan bisa dicoba lagi |
 | `502` | `AI_SERVICE_ERROR` | `javara-events-ai` mengembalikan error tidak terduga | Catat log + kembalikan pesan ramah agar UI tidak crash |
-| `503` | `AI_QUOTA_EXCEEDED` | Kuota API eksternal habis dan fallback gagal | Tampilkan pesan layanan AI sedang sibuk & tombol coba lagi |
+| `503` | `AI_SERVICE_UNAVAILABLE` | AI service tidak bisa dihubungi atau model belum siap. Menggantikan `AI_QUOTA_EXCEEDED`, karena kuota habis ditangani lewat fallback di AI service (§2.0b) *(usulan v1.1)* | Tampilkan pesan layanan AI sedang sibuk & tombol coba lagi |
 | `504` | `AI_SERVICE_TIMEOUT` | AI service / SLM melewati batas timeout | Tampilkan pesan waktu tunggu habis & opsi coba ulang |
 | `500` | `INTERNAL_SERVER_ERROR` | Kesalahan tak terduga di server | Jangan bocorkan stack trace ke client |
+
+### 5.2 Pemetaan Error AI Service -> Back-End *(usulan v1.1)*
+
+AI service hanya mengembalikan `error.code` berikut (format §1.3). BE menerjemahkannya sebelum diteruskan ke FE atau Telegram, dan **tidak pernah** meneruskan error mentah AI service.
+
+| Kondisi di AI Service | HTTP & `error.code` dari AI | Respons BE ke FE | Respons BE ke Telegram | Log di BE |
+| :--- | :--- | :--- | :--- | :--- |
+| `X-API-Key` kosong/salah | `401 UNAUTHORIZED` | `502 AI_SERVICE_ERROR` (bukan `401`, agar admin tidak dilempar ke halaman login) | Pesan "layanan sedang sibuk" | `error`: salah konfigurasi key |
+| Payload tidak sesuai kontrak | `422 VALIDATION_ERROR` | `502 AI_SERVICE_ERROR` | Pesan "layanan sedang sibuk" | `error` + `error.details`. Ini bug BE, karena input pengguna sudah divalidasi Joi dengan batas yang sama |
+| Model / indeks RAG belum dimuat | `503 MODEL_NOT_READY` | `503 AI_SERVICE_UNAVAILABLE` | Pesan "layanan sedang sibuk" | `warn` |
+| Error tak terduga, termasuk seluruh rantai fallback gagal | `500 INTERNAL_ERROR` | `502 AI_SERVICE_ERROR` | Pesan "layanan sedang sibuk" | `error` |
+| Respons tidak datang sebelum timeout BE (§2.0c) | — | `504 AI_SERVICE_TIMEOUT` | Pesan "layanan sedang sibuk" | `warn` + endpoint & durasi |
+| Koneksi gagal (DNS, `ECONNREFUSED`, TLS) | — | `503 AI_SERVICE_UNAVAILABLE` | Pesan "layanan sedang sibuk" | `error` |
+
+> Pengecualian: pada `/predict-sentiment` yang dipicu balasan feedback Telegram, error **tidak** diteruskan ke peserta. Feedback tetap disimpan dengan `sentiment = null` (§2.3). Pada `promo-drafts/generate`, error `/generate-image` tidak menggagalkan request; rasio terkait dicatat `failed` (§4.1a).
 
 ---
 
@@ -510,3 +724,9 @@ Untuk sinkronisasi dengan *Front-End* (Farrel), Telegram, dan Cloud Scheduler:
    - Apakah batas timeout BE (`25s` caption, `45s` gambar, `30s` chat/SLM) sudah aman terhadap cold start Cloud Run & Ollama?
 4. **Untuk Farrel (Front-End) & Zaky (Data Science):**
    - Apakah struktur respons `GET /api/v1/dashboard/summary` dan `GET /api/v1/feedbacks` sudah mencakup seluruh kebutuhan grafik, filter, dan panel feedback di UI?
+5. **Keputusan baru v1.1 yang perlu disepakati:**
+   - **Aminadab & Naufal (AI service):** exception handler agar error mengikuti format §1.3 dan daftar `error.code` di §5.2; deadline internal = timeout BE − 3 detik beserta rincian per langkah (§2.0c); status, `model_used`, dan `fallback_used` per rasio di `/generate-image`; nilai `route` baru `escalate` dan `clarification`; `reply` berupa teks polos maks 1.000 karakter; kewajiban menulis waktu dalam WIB di caption, gambar, dan balasan chat; mode mock dengan `model_used: "mock"`; pengembalian header `X-Request-Id`.
+   - **Aminadab:** apakah metadata di respons `/chat` cukup untuk memenuhi "log dikirim ke BE" di WBS 6.4.2, sehingga AI service tidak perlu memanggil BE?
+   - **Krisna:** feedback yang gagal diklasifikasi disimpan dengan `sentiment = null` dan tidak dihitung pada penyebut `positive_feedback_rate`. Apakah ini perlu dicerminkan di Kontrak Data 1.1.4?
+   - **Farrel:** endpoint baru `POST /api/v1/promo-drafts/:draftId/retry-image`; bentuk respons draft dengan status per rasio (§4.1a); `session_id` berupa UUID v4 yang dibuat FE di `sessionStorage`; kode error baru `GENERATE_LIMIT_EXCEEDED` dan `AI_SERVICE_UNAVAILABLE` (menggantikan `AI_QUOTA_EXCEEDED`); nilai filter `belum_terklasifikasi` di panel feedback.
+   - **Semua:** angka batas usulan, yaitu pesan chat 500 karakter, teks feedback 1.000 karakter, batch sentimen 100 item, 10 draft per event per hari, 3 kali ulang gambar per draft, dan rate limit chat 10 pesan/menit.
