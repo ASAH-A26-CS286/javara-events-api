@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+package-lock.json
+prisma/migrations
+# Agent skill folders are vendored docs, not project code
+.agents
+.claude
+.cursor
+.devin

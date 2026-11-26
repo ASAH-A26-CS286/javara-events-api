@@ -35,7 +35,7 @@ export class EventServiceError extends Error {
     constructor(
         public readonly code: string,
         public readonly statusCode: number,
-        message: string
+        message: string,
     ) {
         super(message);
         this.name = "EventServiceError";
@@ -177,7 +177,7 @@ export async function deleteEvent(eventId: string) {
         throw new EventServiceError(
             "BAD_REQUEST",
             400,
-            "Event tidak dapat dihapus karena sudah memiliki pendaftar"
+            "Event tidak dapat dihapus karena sudah memiliki pendaftar",
         );
     }
 
