@@ -24,8 +24,8 @@ enum EventStatus {
 }
 
 enum Sentiment {
-  positif
-  negatif
+  positive
+  negative
 }
 
 enum ImageStatus {
