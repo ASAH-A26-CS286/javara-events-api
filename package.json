@@ -11,7 +11,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run format:check && npm run typecheck",
-    "prepare": "husky || true"
+    "prepare": "husky || true",
+    "db:seed": "tsx prisma/seed.ts"
   },
   "repository": {
     "type": "git",

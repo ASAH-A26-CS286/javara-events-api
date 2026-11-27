@@ -4,12 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
-import {
-    PrismaClient,
-    LocationType,
-    EventStatus,
-    Sentiment,
-} from "@prisma/client";
+import { PrismaClient, LocationType, EventStatus } from "@prisma/client";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -95,17 +90,6 @@ function mapEventStatus(raw: string): EventStatus {
         : EventStatus.draft;
 }
 
-function mapSentiment(raw: string): Sentiment | null {
-    const normalized = raw.trim().toUpperCase();
-    if (normalized === "POSITIF" || normalized === "POSITIVE") {
-        return Sentiment.positive;
-    }
-    if (normalized === "NEGATIF" || normalized === "NEGATIVE") {
-        return Sentiment.negative;
-    }
-    return null;
-}
-
 function parseBoolean(raw: string): boolean {
     const normalized = raw.trim().toLowerCase();
     return normalized === "true" || normalized === "1" || normalized === "yes";
@@ -117,17 +101,6 @@ function parseOptionalDate(raw: string): Date | null {
     }
     const date = new Date(raw.trim());
     return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function normalizeChatId(raw: string): string | null {
-    if (!raw) return null;
-    const trimmed = raw.trim().toLowerCase();
-    if (!trimmed || trimmed === "nan" || trimmed === "null") return null;
-    const num = Number(trimmed);
-    if (!Number.isNaN(num) && Number.isFinite(num)) {
-        return String(Math.trunc(num));
-    }
-    return raw.trim();
 }
 
 async function main() {
@@ -182,7 +155,7 @@ async function main() {
     }
     console.log(`Selesai seed events: ${eventsRows.length}`);
 
-    // 2. Registrations & optional TelegramLinks
+    // 2. Registrations (tanpa membuat telegram_links dari telegram_chat_id sintetis)
     const regRows = readCsv<{
         registration_id: string;
         event_id: string;
@@ -194,7 +167,6 @@ async function main() {
 
     for (const row of regRows) {
         const registeredAt = parseOptionalDate(row.registered_at) ?? new Date();
-        const chatId = normalizeChatId(row.telegram_chat_id);
 
         await prisma.registration.upsert({
             where: { id: row.registration_id },
@@ -202,7 +174,7 @@ async function main() {
                 eventId: row.event_id,
                 userName: row.user_name,
                 userContact: row.user_contact,
-                telegramOptIn: Boolean(chatId),
+                telegramOptIn: false,
                 registeredAt,
             },
             create: {
@@ -210,24 +182,10 @@ async function main() {
                 eventId: row.event_id,
                 userName: row.user_name,
                 userContact: row.user_contact,
-                telegramOptIn: Boolean(chatId),
+                telegramOptIn: false,
                 registeredAt,
             },
         });
-
-        if (chatId) {
-            await prisma.telegramLink.upsert({
-                where: { registrationId: row.registration_id },
-                update: {
-                    chatId,
-                },
-                create: {
-                    registrationId: row.registration_id,
-                    chatId,
-                    awaitingFeedback: false,
-                },
-            });
-        }
     }
     console.log(`Selesai seed registrations: ${regRows.length}`);
 
@@ -265,7 +223,7 @@ async function main() {
     }
     console.log(`Selesai seed attendances: ${attRows.length}`);
 
-    // 4. Feedbacks
+    // 4. Feedbacks (sentiment: null agar diisi oleh backfill /predict-sentiment/batch)
     const fdbRows = readCsv<{
         feedback_id: string;
         registration_id: string;
@@ -276,7 +234,6 @@ async function main() {
     }>("feedbacks_clean.csv");
 
     for (const row of fdbRows) {
-        const sentiment = mapSentiment(row.sentiment_label);
         const submittedAt = parseOptionalDate(row.submitted_at) ?? new Date();
 
         await prisma.feedback.upsert({
@@ -285,7 +242,7 @@ async function main() {
                 registrationId: row.registration_id,
                 eventId: row.event_id,
                 feedbackText: row.feedback_text,
-                sentiment,
+                sentiment: null,
                 submittedAt,
             },
             create: {
@@ -293,7 +250,7 @@ async function main() {
                 registrationId: row.registration_id,
                 eventId: row.event_id,
                 feedbackText: row.feedback_text,
-                sentiment,
+                sentiment: null,
                 submittedAt,
             },
         });
