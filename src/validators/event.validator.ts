@@ -1,7 +1,5 @@
 import Joi from "joi";
-
-const LOCATION_TYPES = ["javara_store_kemang", "partner_location"] as const;
-const EVENT_STATUSES = ["draft", "published", "ongoing", "completed", "cancelled"] as const;
+import { EVENT_STATUSES, EventStatus, LOCATION_TYPES } from "../constants/enums";
 
 export const eventIdParamSchema = Joi.object({
     eventId: Joi.string().trim().min(1).max(100).required(),
@@ -30,7 +28,7 @@ export const createEventSchema = Joi.object({
     target_participants: Joi.number().integer().min(1).max(100000).required(),
     status: Joi.string()
         .valid(...EVENT_STATUSES)
-        .default("draft")
+        .default(EventStatus.draft)
         .optional(),
 }).required();
 
