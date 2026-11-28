@@ -1,18 +1,8 @@
 import crypto from "node:crypto";
-import { EventStatus, Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
-
-export class RegistrationServiceError extends Error {
-    statusCode: number;
-    code: string;
-
-    constructor(statusCode: number, code: string, message: string) {
-        super(message);
-        this.name = "RegistrationServiceError";
-        this.statusCode = statusCode;
-        this.code = code;
-    }
-}
+import { EventStatus } from "../constants/enums";
+import { AppError, errors } from "../constants/errors";
 
 export interface CreateRegistrationInput {
     user_name: string;
@@ -68,19 +58,11 @@ export async function createRegistration(eventId: string, input: CreateRegistrat
     });
 
     if (!event) {
-        throw new RegistrationServiceError(
-            404,
-            "EVENT_NOT_FOUND",
-            `Event dengan ID '${eventId}' tidak ditemukan`,
-        );
+        throw new AppError(errors.EVENT_NOT_FOUND);
     }
 
     if (event.status !== EventStatus.published) {
-        throw new RegistrationServiceError(
-            400,
-            "EVENT_NOT_OPEN",
-            `Pendaftaran hanya dibuka untuk event berstatus 'published' (status saat ini: '${event.status}')`,
-        );
+        throw new AppError(errors.EVENT_NOT_OPEN);
     }
 
     const normalizedContact = normalizeUserContact(input.user_contact);
@@ -96,11 +78,7 @@ export async function createRegistration(eventId: string, input: CreateRegistrat
     });
 
     if (existing) {
-        throw new RegistrationServiceError(
-            409,
-            "DUPLICATE_REGISTRATION",
-            "Kontak ini sudah terdaftar pada event tersebut",
-        );
+        throw new AppError(errors.DUPLICATE_REGISTRATION);
     }
 
     const telegramLinkToken = input.telegram_opt_in ? crypto.randomBytes(16).toString("hex") : null;
@@ -119,11 +97,7 @@ export async function createRegistration(eventId: string, input: CreateRegistrat
         return serializeRegistration(created);
     } catch (err) {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-            throw new RegistrationServiceError(
-                409,
-                "DUPLICATE_REGISTRATION",
-                "Kontak ini sudah terdaftar pada event tersebut",
-            );
+            throw new AppError(errors.DUPLICATE_REGISTRATION);
         }
         throw err;
     }
@@ -136,11 +110,7 @@ export async function listRegistrationsByEvent(eventId: string, query: ListRegis
     });
 
     if (!event) {
-        throw new RegistrationServiceError(
-            404,
-            "EVENT_NOT_FOUND",
-            `Event dengan ID '${eventId}' tidak ditemukan`,
-        );
+        throw new AppError(errors.EVENT_NOT_FOUND);
     }
 
     const where: Prisma.RegistrationWhereInput = { eventId };
@@ -174,11 +144,7 @@ export async function getRegistrationById(eventId: string, registrationId: strin
     });
 
     if (!registration) {
-        throw new RegistrationServiceError(
-            404,
-            "REGISTRATION_NOT_FOUND",
-            `Pendaftaran dengan ID '${registrationId}' tidak ditemukan pada event ini`,
-        );
+        throw new AppError(errors.REGISTRATION_NOT_FOUND);
     }
 
     return serializeRegistration(registration);

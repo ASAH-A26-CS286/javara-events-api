@@ -1,5 +1,7 @@
-import { Event, EventStatus, LocationType, Prisma } from "@prisma/client";
+import { Event, Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
+import { EventStatus, LocationType } from "../constants/enums";
+import { AppError, errors } from "../constants/errors";
 
 export interface ListEventsFilter {
     status?: EventStatus;
@@ -29,17 +31,6 @@ export interface UpdateEventInput {
     collaborator?: string | null;
     target_participants?: number;
     status?: EventStatus;
-}
-
-export class EventServiceError extends Error {
-    constructor(
-        public readonly code: string,
-        public readonly statusCode: number,
-        message: string,
-    ) {
-        super(message);
-        this.name = "EventServiceError";
-    }
 }
 
 export function serializeEvent(event: Event) {
@@ -90,7 +81,7 @@ export async function getEventById(eventId: string) {
     });
 
     if (!event) {
-        throw new EventServiceError("NOT_FOUND", 404, "Event tidak ditemukan");
+        throw new AppError(errors.EVENT_NOT_FOUND);
     }
 
     return serializeEvent(event);
@@ -128,7 +119,7 @@ export async function updateEvent(eventId: string, input: UpdateEventInput) {
     });
 
     if (!existing) {
-        throw new EventServiceError("NOT_FOUND", 404, "Event tidak ditemukan");
+        throw new AppError(errors.EVENT_NOT_FOUND);
     }
 
     const data: Prisma.EventUpdateInput = {};
@@ -170,15 +161,11 @@ export async function deleteEvent(eventId: string) {
     });
 
     if (!event) {
-        throw new EventServiceError("NOT_FOUND", 404, "Event tidak ditemukan");
+        throw new AppError(errors.EVENT_NOT_FOUND);
     }
 
     if (event._count.registrations > 0) {
-        throw new EventServiceError(
-            "BAD_REQUEST",
-            400,
-            "Event tidak dapat dihapus karena sudah memiliki pendaftar",
-        );
+        throw new AppError(errors.EVENT_HAS_REGISTRATIONS);
     }
 
     await prisma.event.delete({
