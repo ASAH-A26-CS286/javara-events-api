@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import healthRouter from "./routes/health.route";
 import eventRouter from "./routes/event.route";
+import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
 
 export function createApp() {
     const app = express();
@@ -11,6 +12,9 @@ export function createApp() {
 
     app.use("/api/v1/health", healthRouter);
     app.use("/api/v1/events", eventRouter);
+
+    app.use(notFoundHandler);
+    app.use(errorHandler);
 
     return app;
 }

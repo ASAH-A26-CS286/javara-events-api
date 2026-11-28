@@ -1,0 +1,115 @@
+export const ErrorCode = {
+    BAD_REQUEST: "BAD_REQUEST",
+    UNAUTHORIZED: "UNAUTHORIZED",
+    FORBIDDEN: "FORBIDDEN",
+    NOT_FOUND: "NOT_FOUND",
+    DUPLICATE_REGISTRATION: "DUPLICATE_REGISTRATION",
+    VALIDATION_ERROR: "VALIDATION_ERROR",
+    RATE_LIMIT_EXCEEDED: "RATE_LIMIT_EXCEEDED",
+    GENERATE_LIMIT_EXCEEDED: "GENERATE_LIMIT_EXCEEDED",
+    AI_SERVICE_ERROR: "AI_SERVICE_ERROR",
+    AI_SERVICE_UNAVAILABLE: "AI_SERVICE_UNAVAILABLE",
+    AI_SERVICE_TIMEOUT: "AI_SERVICE_TIMEOUT",
+    INTERNAL_SERVER_ERROR: "INTERNAL_SERVER_ERROR",
+} as const;
+export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+
+export interface ErrorDefinition {
+    code: ErrorCode;
+    status: number;
+    message: string;
+}
+
+export const errors = {
+    // General
+    BAD_REQUEST: {
+        code: ErrorCode.BAD_REQUEST,
+        status: 400,
+        message: "Permintaan tidak valid",
+    },
+    INVALID_JSON: {
+        code: ErrorCode.BAD_REQUEST,
+        status: 400,
+        message: "Body request bukan JSON yang valid",
+    },
+    UNAUTHORIZED: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "Autentikasi diperlukan",
+    },
+    FORBIDDEN: {
+        code: ErrorCode.FORBIDDEN,
+        status: 403,
+        message: "Akses tidak diizinkan",
+    },
+    ROUTE_NOT_FOUND: {
+        code: ErrorCode.NOT_FOUND,
+        status: 404,
+        message: "Endpoint tidak ditemukan",
+    },
+    VALIDATION_ERROR: {
+        code: ErrorCode.VALIDATION_ERROR,
+        status: 422,
+        message: "Data input tidak valid",
+    },
+    RATE_LIMIT_EXCEEDED: {
+        code: ErrorCode.RATE_LIMIT_EXCEEDED,
+        status: 429,
+        message: "Terlalu banyak permintaan, coba lagi sebentar lagi",
+    },
+    INTERNAL_SERVER_ERROR: {
+        code: ErrorCode.INTERNAL_SERVER_ERROR,
+        status: 500,
+        message: "Terjadi kesalahan internal pada server",
+    },
+
+    // Events
+    EVENT_NOT_FOUND: {
+        code: ErrorCode.NOT_FOUND,
+        status: 404,
+        message: "Event tidak ditemukan",
+    },
+    EVENT_HAS_REGISTRATIONS: {
+        code: ErrorCode.BAD_REQUEST,
+        status: 400,
+        message: "Event tidak dapat dihapus karena sudah memiliki pendaftar",
+    },
+
+    // Registrations
+    EVENT_NOT_OPEN: {
+        code: ErrorCode.BAD_REQUEST,
+        status: 400,
+        message: "Pendaftaran hanya dibuka untuk event berstatus 'published'",
+    },
+    REGISTRATION_NOT_FOUND: {
+        code: ErrorCode.NOT_FOUND,
+        status: 404,
+        message: "Pendaftaran tidak ditemukan pada event ini",
+    },
+    DUPLICATE_REGISTRATION: {
+        code: ErrorCode.DUPLICATE_REGISTRATION,
+        status: 409,
+        message: "Kontak ini sudah terdaftar di event ini",
+    },
+} as const satisfies Record<string, ErrorDefinition>;
+
+export type ErrorKey = keyof typeof errors;
+
+export interface ErrorDetail {
+    field: string;
+    reason: string;
+}
+
+export class AppError extends Error {
+    readonly code: ErrorCode;
+    readonly statusCode: number;
+    readonly details?: ErrorDetail[];
+
+    constructor(definition: ErrorDefinition, details?: ErrorDetail[]) {
+        super(definition.message);
+        this.name = "AppError";
+        this.code = definition.code;
+        this.statusCode = definition.status;
+        this.details = details;
+    }
+}
