@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import aiRouter from "./routes/ai.route";
 import healthRouter from "./routes/health.route";
 import eventRouter from "./routes/event.route";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
@@ -10,6 +11,7 @@ export function createApp() {
     app.use(cors());
     app.use(express.json());
 
+    app.use("/api/v1/ai", aiRouter);
     app.use("/api/v1/health", healthRouter);
     app.use("/api/v1/events", eventRouter);
 
