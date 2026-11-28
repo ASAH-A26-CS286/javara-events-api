@@ -1,13 +1,7 @@
 import Joi from "joi";
 
 const LOCATION_TYPES = ["javara_store_kemang", "partner_location"] as const;
-const EVENT_STATUSES = [
-    "draft",
-    "published",
-    "ongoing",
-    "completed",
-    "cancelled",
-] as const;
+const EVENT_STATUSES = ["draft", "published", "ongoing", "completed", "cancelled"] as const;
 
 export const eventIdParamSchema = Joi.object({
     eventId: Joi.string().trim().min(1).max(100).required(),

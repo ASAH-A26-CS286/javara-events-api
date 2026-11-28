@@ -12,8 +12,7 @@ const globalForPrisma = globalThis as unknown as {
     pgPool?: Pool;
 };
 
-const pool =
-    globalForPrisma.pgPool ?? new Pool({ connectionString: env.databaseUrl });
+const pool = globalForPrisma.pgPool ?? new Pool({ connectionString: env.databaseUrl });
 const adapter = new PrismaPg(pool);
 
 export const prisma =
