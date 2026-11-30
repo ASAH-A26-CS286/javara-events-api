@@ -1,21 +1,8 @@
 import { env } from "../config/env";
+import { AppError, ErrorCode, errors } from "../constants/errors";
 import { prisma } from "../lib/prisma";
 
 const AI_REQUEST_TIMEOUT_MS = 25000;
-
-export class AiServiceError extends Error {
-    statusCode: number;
-    code: string;
-    details?: unknown;
-
-    constructor(statusCode: number, code: string, message: string, details?: unknown) {
-        super(message);
-        this.name = "AiServiceError";
-        this.statusCode = statusCode;
-        this.code = code;
-        this.details = details;
-    }
-}
 
 export interface GenerateCaptionInput {
     event_id?: string;
@@ -50,11 +37,7 @@ function buildAiHeaders(): Record<string, string> {
 function getAiEndpointUrl(path: "/generate-caption" | "/generate-image"): string {
     const baseUrl = env.aiServiceUrl.trim().replace(/\/+$/, "");
     if (!baseUrl) {
-        throw new AiServiceError(
-            503,
-            "AI_SERVICE_URL_MISSING",
-            "Konfigurasi AI_SERVICE_URL belum diatur pada server",
-        );
+        throw new AppError(errors.AI_SERVICE_URL_MISSING);
     }
 
     return `${baseUrl}${path}`;
@@ -65,22 +48,36 @@ async function resolveEventContext(eventId?: string) {
         return null;
     }
 
-    try {
-        return await prisma.event.findUnique({
-            where: { id: eventId.trim() },
-            select: {
-                id: true,
-                title: true,
-                description: true,
-                location: true,
-                status: true,
-                startAt: true,
-                endAt: true,
-            },
-        });
-    } catch {
+    const event = await prisma.event.findUnique({
+        where: { id: eventId.trim() },
+        select: {
+            id: true,
+            title: true,
+            theme: true,
+            description: true,
+            scheduledAt: true,
+            locationType: true,
+            locationName: true,
+            collaborator: true,
+            status: true,
+        },
+    });
+
+    if (!event) {
         return null;
     }
+
+    return {
+        id: event.id,
+        title: event.title,
+        theme: event.theme,
+        description: event.description,
+        scheduled_at: event.scheduledAt,
+        location_type: event.locationType,
+        location_name: event.locationName,
+        collaborator: event.collaborator,
+        status: event.status,
+    };
 }
 
 async function postToAiService(
@@ -99,13 +96,7 @@ async function postToAiService(
         });
     } catch (err) {
         const isTimeout = err instanceof Error && err.name === "TimeoutError";
-        throw new AiServiceError(
-            502,
-            isTimeout ? "AI_SERVICE_TIMEOUT" : "AI_SERVICE_UNREACHABLE",
-            isTimeout
-                ? "Permintaan ke AI service melewati batas waktu tunggu"
-                : "Tidak dapat terhubung ke AI service",
-        );
+        throw new AppError(isTimeout ? errors.AI_SERVICE_TIMEOUT : errors.AI_SERVICE_UNAVAILABLE);
     }
 
     const rawText = await response.text();
@@ -127,12 +118,13 @@ async function postToAiService(
                 ? (parsedBody as { message: string }).message
                 : `AI service mengembalikan status error ${response.status}`;
 
-        throw new AiServiceError(
-            response.status >= 400 && response.status < 600 ? response.status : 502,
-            "AI_SERVICE_ERROR",
-            errorMessage,
-            parsedBody,
-        );
+        const status = response.status >= 400 && response.status < 600 ? response.status : 502;
+
+        throw new AppError({
+            code: ErrorCode.AI_SERVICE_ERROR,
+            status,
+            message: errorMessage,
+        });
     }
 
     return parsedBody;

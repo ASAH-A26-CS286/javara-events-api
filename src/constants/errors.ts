@@ -91,6 +91,27 @@ export const errors = {
         status: 409,
         message: "Kontak ini sudah terdaftar di event ini",
     },
+    // AI Service
+    AI_SERVICE_URL_MISSING: {
+        code: ErrorCode.AI_SERVICE_UNAVAILABLE,
+        status: 503,
+        message: "Konfigurasi AI_SERVICE_URL belum diatur pada server",
+    },
+    AI_SERVICE_TIMEOUT: {
+        code: ErrorCode.AI_SERVICE_TIMEOUT,
+        status: 504,
+        message: "Permintaan ke AI service melewati batas waktu tunggu",
+    },
+    AI_SERVICE_UNAVAILABLE: {
+        code: ErrorCode.AI_SERVICE_UNAVAILABLE,
+        status: 503,
+        message: "Tidak dapat terhubung ke AI service",
+    },
+    AI_SERVICE_ERROR: {
+        code: ErrorCode.AI_SERVICE_ERROR,
+        status: 502,
+        message: "AI service gagal memproses permintaan",
+    },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorKey = keyof typeof errors;
