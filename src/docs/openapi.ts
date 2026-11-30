@@ -1,0 +1,761 @@
+import type { JsonObject } from "swagger-ui-express";
+import { EVENT_STATUSES, LOCATION_TYPES } from "../constants/enums";
+import { ErrorCode } from "../constants/errors";
+
+const ERROR_CODES = Object.values(ErrorCode);
+
+const adminSecurity = [{ BearerAuth: [] }];
+
+const errorResponse = (description: string) => ({
+    description,
+    content: {
+        "application/json": {
+            schema: { $ref: "#/components/schemas/ErrorResponse" },
+        },
+    },
+});
+
+const successResponse = (description: string, dataSchema: JsonObject) => ({
+    description,
+    content: {
+        "application/json": {
+            schema: {
+                type: "object",
+                required: ["success", "message", "data", "meta"],
+                properties: {
+                    success: { type: "boolean", example: true },
+                    message: { type: "string" },
+                    data: dataSchema,
+                    meta: { $ref: "#/components/schemas/ResponseMeta" },
+                },
+            },
+        },
+    },
+});
+
+export const openApiSpec: JsonObject = {
+    openapi: "3.0.3",
+    info: {
+        title: "Javara Events API",
+        version: "1.0.0",
+        description:
+            "Dokumentasi REST API untuk Prototype Event Management & AI-Powered Promotional Content Javara (Tim A26-CS286). Endpoint dengan ikon gembok merupakan endpoint khusus admin dan memerlukan header `Authorization: Bearer <access_token>` dari `POST /api/v1/auth/login`.",
+    },
+    servers: [
+        {
+            url: "/api/v1",
+            description: "Server aktif saat ini",
+        },
+    ],
+    tags: [
+        { name: "Health", description: "Pemeriksaan status layanan API" },
+        { name: "Auth", description: "Autentikasi dan profil sesi admin (WBS 4.3.1)" },
+        { name: "Events", description: "Pengelolaan data event Javara (WBS 4.2.1)" },
+        { name: "Registrations", description: "Pendaftaran peserta event (WBS 4.2.2)" },
+        { name: "Attendances", description: "Pencatatan kehadiran peserta event (WBS 4.2.3)" },
+        {
+            name: "AI Generator",
+            description: "Penghubung pembuatan caption & gambar promosi ke AI service (WBS 4.4.2)",
+        },
+    ],
+    components: {
+        securitySchemes: {
+            BearerAuth: {
+                type: "http",
+                scheme: "bearer",
+                bearerFormat: "JWT",
+                description:
+                    "Masukkan access_token hasil login admin (POST /api/v1/auth/login) tanpa awalan 'Bearer '.",
+            },
+        },
+        parameters: {
+            EventIdParam: {
+                name: "eventId",
+                in: "path",
+                required: true,
+                description: "ID unik event (UUID)",
+                schema: { type: "string", minLength: 1, maxLength: 100 },
+            },
+            RegistrationIdParam: {
+                name: "registrationId",
+                in: "path",
+                required: true,
+                description: "ID unik pendaftaran peserta (UUID)",
+                schema: { type: "string", minLength: 1, maxLength: 100 },
+            },
+        },
+        schemas: {
+            ResponseMeta: {
+                type: "object",
+                required: ["timestamp"],
+                properties: {
+                    timestamp: {
+                        type: "string",
+                        format: "date-time",
+                        example: "2026-12-01T08:00:00.000Z",
+                    },
+                },
+            },
+            ErrorDetail: {
+                type: "object",
+                required: ["field", "reason"],
+                properties: {
+                    field: { type: "string", example: "user_contact" },
+                    reason: {
+                        type: "string",
+                        example:
+                            "Kontak peserta harus berupa alamat email atau nomor telepon yang valid",
+                    },
+                },
+            },
+            ErrorResponse: {
+                type: "object",
+                required: ["success", "error", "meta"],
+                properties: {
+                    success: { type: "boolean", example: false },
+                    error: {
+                        type: "object",
+                        required: ["code", "message"],
+                        properties: {
+                            code: { type: "string", enum: ERROR_CODES },
+                            message: { type: "string", example: "Data input tidak valid" },
+                            details: {
+                                type: "array",
+                                items: { $ref: "#/components/schemas/ErrorDetail" },
+                            },
+                        },
+                    },
+                    meta: { $ref: "#/components/schemas/ResponseMeta" },
+                },
+            },
+            HealthResponse: {
+                type: "object",
+                required: ["status", "service", "timestamp"],
+                properties: {
+                    status: { type: "string", example: "ok" },
+                    service: { type: "string", example: "javara-events-api" },
+                    timestamp: {
+                        type: "string",
+                        format: "date-time",
+                        example: "2026-12-01T08:00:00.000Z",
+                    },
+                },
+            },
+            AdminLoginRequest: {
+                type: "object",
+                required: ["email", "password"],
+                properties: {
+                    email: { type: "string", format: "email", example: "admin@javara.co.id" },
+                    password: { type: "string", minLength: 1, example: "secret123" },
+                },
+            },
+            AdminProfile: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    email: { type: "string", format: "email", example: "admin@javara.co.id" },
+                    name: { type: "string", example: "Admin Javara" },
+                    created_at: { type: "string", format: "date-time" },
+                    updated_at: { type: "string", format: "date-time" },
+                },
+            },
+            AdminLoginData: {
+                type: "object",
+                properties: {
+                    access_token: { type: "string" },
+                    token_type: { type: "string", example: "Bearer" },
+                    expires_in: { type: "integer", example: 86400 },
+                    admin: {
+                        type: "object",
+                        properties: {
+                            id: { type: "string", format: "uuid" },
+                            email: { type: "string", format: "email" },
+                            name: { type: "string" },
+                            created_at: { type: "string", format: "date-time" },
+                        },
+                    },
+                },
+            },
+            Event: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    title: {
+                        type: "string",
+                        example: "Workshop Fermentasi Rempah Nusantara",
+                    },
+                    theme: { type: "string", example: "Kuliner & Fermentasi" },
+                    description: {
+                        type: "string",
+                        nullable: true,
+                        example: "Sesi praktik membuat olahan fermentasi bahan pangan lokal.",
+                    },
+                    scheduled_at: {
+                        type: "string",
+                        format: "date-time",
+                        example: "2026-12-12T09:00:00.000Z",
+                    },
+                    location_type: { type: "string", enum: [...LOCATION_TYPES] },
+                    location_name: { type: "string", example: "Javara Store Kemang" },
+                    collaborator: {
+                        type: "string",
+                        nullable: true,
+                        example: "Komunitas Pangan Lokal",
+                    },
+                    target_participants: { type: "integer", example: 30 },
+                    status: { type: "string", enum: [...EVENT_STATUSES] },
+                    is_synthetic: { type: "boolean", example: false },
+                    created_at: { type: "string", format: "date-time" },
+                    updated_at: { type: "string", format: "date-time" },
+                },
+            },
+            CreateEventRequest: {
+                type: "object",
+                required: [
+                    "title",
+                    "theme",
+                    "scheduled_at",
+                    "location_type",
+                    "location_name",
+                    "target_participants",
+                ],
+                properties: {
+                    title: { type: "string", minLength: 3, maxLength: 200 },
+                    theme: { type: "string", minLength: 2, maxLength: 120 },
+                    description: { type: "string", maxLength: 5000, nullable: true },
+                    scheduled_at: {
+                        type: "string",
+                        format: "date-time",
+                        example: "2026-12-12T09:00:00.000Z",
+                    },
+                    location_type: { type: "string", enum: [...LOCATION_TYPES] },
+                    location_name: { type: "string", minLength: 2, maxLength: 200 },
+                    collaborator: { type: "string", maxLength: 200, nullable: true },
+                    target_participants: { type: "integer", minimum: 1, maximum: 100000 },
+                    status: {
+                        type: "string",
+                        enum: [...EVENT_STATUSES],
+                        default: "draft",
+                    },
+                },
+            },
+            UpdateEventRequest: {
+                type: "object",
+                minProperties: 1,
+                properties: {
+                    title: { type: "string", minLength: 3, maxLength: 200 },
+                    theme: { type: "string", minLength: 2, maxLength: 120 },
+                    description: { type: "string", maxLength: 5000, nullable: true },
+                    scheduled_at: { type: "string", format: "date-time" },
+                    location_type: { type: "string", enum: [...LOCATION_TYPES] },
+                    location_name: { type: "string", minLength: 2, maxLength: 200 },
+                    collaborator: { type: "string", maxLength: 200, nullable: true },
+                    target_participants: { type: "integer", minimum: 1, maximum: 100000 },
+                    status: { type: "string", enum: [...EVENT_STATUSES] },
+                },
+            },
+            Registration: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    event_id: { type: "string", format: "uuid" },
+                    user_name: { type: "string", example: "Rina Kartika" },
+                    user_contact: { type: "string", example: "rina@example.com" },
+                    telegram_opt_in: { type: "boolean", example: true },
+                    telegram_link_token: { type: "string", nullable: true },
+                    reminded_at: { type: "string", format: "date-time", nullable: true },
+                    feedback_requested_at: {
+                        type: "string",
+                        format: "date-time",
+                        nullable: true,
+                    },
+                    registered_at: { type: "string", format: "date-time" },
+                },
+            },
+            CreateRegistrationRequest: {
+                type: "object",
+                required: ["user_name", "user_contact"],
+                properties: {
+                    user_name: {
+                        type: "string",
+                        minLength: 2,
+                        maxLength: 120,
+                        example: "Rina Kartika",
+                    },
+                    user_contact: {
+                        type: "string",
+                        minLength: 5,
+                        maxLength: 150,
+                        description: "Alamat email atau nomor HP valid (9–15 digit)",
+                        example: "rina@example.com",
+                    },
+                    telegram_opt_in: { type: "boolean", default: false },
+                },
+            },
+            Attendance: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    registration_id: { type: "string", format: "uuid" },
+                    event_id: { type: "string", format: "uuid" },
+                    is_attended: { type: "boolean", example: true },
+                    attended_at: { type: "string", format: "date-time", nullable: true },
+                    marked_by: { type: "string", nullable: true, example: "Admin Javara" },
+                    participant: {
+                        type: "object",
+                        properties: {
+                            user_name: { type: "string", example: "Rina Kartika" },
+                            user_contact: { type: "string", example: "rina@example.com" },
+                            registered_at: { type: "string", format: "date-time" },
+                        },
+                    },
+                },
+            },
+            RecordAttendanceRequest: {
+                type: "object",
+                required: ["registration_id"],
+                properties: {
+                    registration_id: { type: "string", minLength: 1, maxLength: 100 },
+                    is_attended: { type: "boolean", default: true },
+                    marked_by: { type: "string", maxLength: 100, nullable: true },
+                },
+            },
+            UpdateAttendanceRequest: {
+                type: "object",
+                required: ["is_attended"],
+                properties: {
+                    is_attended: { type: "boolean", example: true },
+                    marked_by: { type: "string", maxLength: 100, nullable: true },
+                },
+            },
+            GenerateCaptionRequest: {
+                type: "object",
+                required: ["topic"],
+                properties: {
+                    event_id: {
+                        type: "string",
+                        maxLength: 100,
+                        description: "Opsional. Jika diisi, konteks event diambil dari database.",
+                    },
+                    topic: {
+                        type: "string",
+                        minLength: 2,
+                        maxLength: 300,
+                        example: "Workshop Fermentasi Rempah Nusantara",
+                    },
+                    tone: { type: "string", maxLength: 80, example: "hangat dan edukatif" },
+                    platform: { type: "string", maxLength: 80, example: "instagram" },
+                    language: { type: "string", maxLength: 20, default: "id", example: "id" },
+                    extra_context: { type: "string", maxLength: 1000, nullable: true },
+                },
+            },
+            GenerateImageRequest: {
+                type: "object",
+                required: ["prompt"],
+                properties: {
+                    event_id: {
+                        type: "string",
+                        maxLength: 100,
+                        description: "Opsional. Jika diisi, konteks event diambil dari database.",
+                    },
+                    prompt: {
+                        type: "string",
+                        minLength: 3,
+                        maxLength: 1000,
+                        example:
+                            "Latar belakang bahan rempah nusantara di meja kayu dengan pencahayaan hangat alami",
+                    },
+                    style: { type: "string", maxLength: 100, example: "editorial natural" },
+                    aspect_ratio: { type: "string", maxLength: 30, example: "4:5" },
+                    negative_prompt: {
+                        type: "string",
+                        maxLength: 500,
+                        nullable: true,
+                        example: "text, watermark, blurry",
+                    },
+                },
+            },
+            AiBridgeData: {
+                type: "object",
+                properties: {
+                    endpoint: { type: "string", example: "/generate-caption" },
+                    result: {
+                        type: "object",
+                        additionalProperties: true,
+                        description: "Payload hasil dari service javara-events-ai",
+                    },
+                },
+            },
+        },
+    },
+    paths: {
+        "/health": {
+            get: {
+                tags: ["Health"],
+                summary: "Cek kesehatan layanan API",
+                responses: {
+                    200: {
+                        description: "Layanan berjalan normal",
+                        content: {
+                            "application/json": {
+                                schema: { $ref: "#/components/schemas/HealthResponse" },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        "/auth/login": {
+            post: {
+                tags: ["Auth"],
+                summary: "Login admin untuk mendapatkan Bearer token",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: { $ref: "#/components/schemas/AdminLoginRequest" },
+                        },
+                    },
+                },
+                responses: {
+                    200: successResponse("Login berhasil", {
+                        $ref: "#/components/schemas/AdminLoginData",
+                    }),
+                    401: errorResponse("Email atau password admin tidak valid"),
+                    422: errorResponse("Validasi input gagal"),
+                },
+            },
+        },
+        "/auth/me": {
+            get: {
+                tags: ["Auth"],
+                summary: "[Admin] Ambil profil admin yang sedang login",
+                security: adminSecurity,
+                responses: {
+                    200: successResponse("Profil admin berhasil diambil", {
+                        $ref: "#/components/schemas/AdminProfile",
+                    }),
+                    401: errorResponse("Token tidak ada, tidak valid, atau kedaluwarsa"),
+                    404: errorResponse("Akun admin tidak ditemukan"),
+                },
+            },
+        },
+        "/events": {
+            get: {
+                tags: ["Events"],
+                summary: "Ambil daftar event dengan filter opsional",
+                parameters: [
+                    {
+                        name: "status",
+                        in: "query",
+                        schema: { type: "string", enum: [...EVENT_STATUSES] },
+                    },
+                    {
+                        name: "location_type",
+                        in: "query",
+                        schema: { type: "string", enum: [...LOCATION_TYPES] },
+                    },
+                    {
+                        name: "theme",
+                        in: "query",
+                        description: "Pencarian parsial (case-insensitive) berdasarkan tema",
+                        schema: { type: "string", maxLength: 120 },
+                    },
+                ],
+                responses: {
+                    200: successResponse("Daftar event berhasil diambil", {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/Event" },
+                    }),
+                    422: errorResponse("Parameter filter tidak valid"),
+                },
+            },
+            post: {
+                tags: ["Events"],
+                summary: "[Admin] Buat event baru",
+                security: adminSecurity,
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: { $ref: "#/components/schemas/CreateEventRequest" },
+                        },
+                    },
+                },
+                responses: {
+                    201: successResponse("Event berhasil dibuat", {
+                        $ref: "#/components/schemas/Event",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    422: errorResponse("Data event tidak valid"),
+                },
+            },
+        },
+        "/events/{eventId}": {
+            get: {
+                tags: ["Events"],
+                summary: "Ambil detail event berdasarkan ID",
+                parameters: [{ $ref: "#/components/parameters/EventIdParam" }],
+                responses: {
+                    200: successResponse("Detail event berhasil diambil", {
+                        $ref: "#/components/schemas/Event",
+                    }),
+                    404: errorResponse("Event tidak ditemukan"),
+                    422: errorResponse("Parameter eventId tidak valid"),
+                },
+            },
+            patch: {
+                tags: ["Events"],
+                summary: "[Admin] Perbarui data event",
+                security: adminSecurity,
+                parameters: [{ $ref: "#/components/parameters/EventIdParam" }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: { $ref: "#/components/schemas/UpdateEventRequest" },
+                        },
+                    },
+                },
+                responses: {
+                    200: successResponse("Event berhasil diperbarui", {
+                        $ref: "#/components/schemas/Event",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Event tidak ditemukan"),
+                    422: errorResponse("Data pembaruan tidak valid"),
+                },
+            },
+            delete: {
+                tags: ["Events"],
+                summary: "[Admin] Hapus event (hanya jika belum memiliki pendaftar)",
+                security: adminSecurity,
+                parameters: [{ $ref: "#/components/parameters/EventIdParam" }],
+                responses: {
+                    200: successResponse("Event berhasil dihapus", {
+                        type: "object",
+                        properties: { id: { type: "string", format: "uuid" } },
+                    }),
+                    400: errorResponse("Event tidak dapat dihapus karena sudah memiliki pendaftar"),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Event tidak ditemukan"),
+                },
+            },
+        },
+        "/events/{eventId}/registrations": {
+            get: {
+                tags: ["Registrations"],
+                summary: "[Admin] Ambil daftar pendaftar pada event tertentu",
+                security: adminSecurity,
+                parameters: [
+                    { $ref: "#/components/parameters/EventIdParam" },
+                    {
+                        name: "search",
+                        in: "query",
+                        description: "Cari berdasarkan nama atau kontak peserta",
+                        schema: { type: "string", maxLength: 100 },
+                    },
+                    {
+                        name: "telegram_opt_in",
+                        in: "query",
+                        schema: { type: "boolean" },
+                    },
+                ],
+                responses: {
+                    200: successResponse("Daftar pendaftaran berhasil diambil", {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/Registration" },
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Event tidak ditemukan"),
+                },
+            },
+            post: {
+                tags: ["Registrations"],
+                summary: "Daftarkan peserta baru ke event berstatus published",
+                parameters: [{ $ref: "#/components/parameters/EventIdParam" }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: { $ref: "#/components/schemas/CreateRegistrationRequest" },
+                        },
+                    },
+                },
+                responses: {
+                    201: successResponse("Pendaftaran peserta berhasil", {
+                        $ref: "#/components/schemas/Registration",
+                    }),
+                    400: errorResponse("Event belum berstatus 'published'"),
+                    404: errorResponse("Event tidak ditemukan"),
+                    409: errorResponse("Kontak sudah terdaftar pada event ini"),
+                    422: errorResponse("Data pendaftaran tidak valid"),
+                },
+            },
+        },
+        "/events/{eventId}/registrations/{registrationId}": {
+            get: {
+                tags: ["Registrations"],
+                summary: "[Admin] Ambil detail pendaftaran peserta tertentu",
+                security: adminSecurity,
+                parameters: [
+                    { $ref: "#/components/parameters/EventIdParam" },
+                    { $ref: "#/components/parameters/RegistrationIdParam" },
+                ],
+                responses: {
+                    200: successResponse("Detail pendaftaran berhasil diambil", {
+                        $ref: "#/components/schemas/Registration",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Pendaftaran tidak ditemukan pada event ini"),
+                },
+            },
+        },
+        "/events/{eventId}/attendances": {
+            get: {
+                tags: ["Attendances"],
+                summary: "[Admin] Ambil daftar kehadiran peserta pada event tertentu",
+                security: adminSecurity,
+                parameters: [
+                    { $ref: "#/components/parameters/EventIdParam" },
+                    {
+                        name: "is_attended",
+                        in: "query",
+                        schema: { type: "boolean" },
+                    },
+                    {
+                        name: "search",
+                        in: "query",
+                        description: "Cari berdasarkan nama atau kontak peserta",
+                        schema: { type: "string", maxLength: 100 },
+                    },
+                ],
+                responses: {
+                    200: successResponse("Daftar kehadiran peserta berhasil diambil", {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/Attendance" },
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Event tidak ditemukan"),
+                },
+            },
+            post: {
+                tags: ["Attendances"],
+                summary: "[Admin] Catat atau perbarui kehadiran peserta (upsert)",
+                security: adminSecurity,
+                parameters: [{ $ref: "#/components/parameters/EventIdParam" }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: { $ref: "#/components/schemas/RecordAttendanceRequest" },
+                        },
+                    },
+                },
+                responses: {
+                    200: successResponse("Status kehadiran peserta berhasil disimpan", {
+                        $ref: "#/components/schemas/Attendance",
+                    }),
+                    400: errorResponse("Event berstatus 'draft' atau 'cancelled'"),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Event atau pendaftaran tidak ditemukan"),
+                    422: errorResponse("Data kehadiran tidak valid"),
+                },
+            },
+        },
+        "/events/{eventId}/attendances/{registrationId}": {
+            get: {
+                tags: ["Attendances"],
+                summary: "[Admin] Ambil detail status kehadiran peserta tertentu",
+                security: adminSecurity,
+                parameters: [
+                    { $ref: "#/components/parameters/EventIdParam" },
+                    { $ref: "#/components/parameters/RegistrationIdParam" },
+                ],
+                responses: {
+                    200: successResponse("Detail kehadiran peserta berhasil diambil", {
+                        $ref: "#/components/schemas/Attendance",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Pendaftaran atau data kehadiran tidak ditemukan"),
+                },
+            },
+            patch: {
+                tags: ["Attendances"],
+                summary: "[Admin] Perbarui status kehadiran peserta tertentu",
+                security: adminSecurity,
+                parameters: [
+                    { $ref: "#/components/parameters/EventIdParam" },
+                    { $ref: "#/components/parameters/RegistrationIdParam" },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: { $ref: "#/components/schemas/UpdateAttendanceRequest" },
+                        },
+                    },
+                },
+                responses: {
+                    200: successResponse("Status kehadiran peserta berhasil diperbarui", {
+                        $ref: "#/components/schemas/Attendance",
+                    }),
+                    400: errorResponse("Event berstatus 'draft' atau 'cancelled'"),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Event atau pendaftaran tidak ditemukan"),
+                    422: errorResponse("Data pembaruan kehadiran tidak valid"),
+                },
+            },
+        },
+        "/ai/generate-caption": {
+            post: {
+                tags: ["AI Generator"],
+                summary: "[Admin] Generate caption promosi melalui AI service",
+                security: adminSecurity,
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: { $ref: "#/components/schemas/GenerateCaptionRequest" },
+                        },
+                    },
+                },
+                responses: {
+                    200: successResponse("Caption berhasil digenerate melalui AI service", {
+                        $ref: "#/components/schemas/AiBridgeData",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    422: errorResponse("Data permintaan caption tidak valid"),
+                    502: errorResponse("AI service mengembalikan error"),
+                    503: errorResponse("AI service tidak dapat dihubungi"),
+                    504: errorResponse("Permintaan ke AI service timeout"),
+                },
+            },
+        },
+        "/ai/generate-image": {
+            post: {
+                tags: ["AI Generator"],
+                summary: "[Admin] Generate gambar promosi melalui AI service",
+                security: adminSecurity,
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: { $ref: "#/components/schemas/GenerateImageRequest" },
+                        },
+                    },
+                },
+                responses: {
+                    200: successResponse("Gambar berhasil digenerate melalui AI service", {
+                        $ref: "#/components/schemas/AiBridgeData",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    422: errorResponse("Data permintaan gambar tidak valid"),
+                    502: errorResponse("AI service mengembalikan error"),
+                    503: errorResponse("AI service tidak dapat dihubungi"),
+                    504: errorResponse("Permintaan ke AI service timeout"),
+                },
+            },
+        },
+    },
+};
