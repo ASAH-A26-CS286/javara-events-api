@@ -91,6 +91,16 @@ export const errors = {
         status: 409,
         message: "Kontak ini sudah terdaftar di event ini",
     },
+    EVENT_NOT_ACTIVE: {
+        code: ErrorCode.BAD_REQUEST,
+        status: 400,
+        message: "Kehadiran tidak dapat dicatat untuk event berstatus 'draft' atau 'cancelled'",
+    },
+    ATTENDANCE_NOT_FOUND: {
+        code: ErrorCode.NOT_FOUND,
+        status: 404,
+        message: "Data kehadiran belum tercatat untuk pendaftaran ini",
+    },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorKey = keyof typeof errors;

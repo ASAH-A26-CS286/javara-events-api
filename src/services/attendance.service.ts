@@ -1,17 +1,7 @@
-import { EventStatus, Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
-
-export class AttendanceServiceError extends Error {
-    statusCode: number;
-    code: string;
-
-    constructor(statusCode: number, code: string, message: string) {
-        super(message);
-        this.name = "AttendanceServiceError";
-        this.statusCode = statusCode;
-        this.code = code;
-    }
-}
+import { EventStatus } from "../constants/enums";
+import { AppError, errors } from "../constants/errors";
 
 export interface RecordAttendanceInput {
     registration_id: string;
@@ -43,6 +33,12 @@ interface AttendanceWithRegistration {
     };
 }
 
+const registrationSelect = {
+    userName: true,
+    userContact: true,
+    registeredAt: true,
+} as const;
+
 function serializeAttendance(item: AttendanceWithRegistration) {
     return {
         id: item.id,
@@ -72,19 +68,11 @@ async function assertActiveEvent(eventId: string) {
     });
 
     if (!event) {
-        throw new AttendanceServiceError(
-            404,
-            "EVENT_NOT_FOUND",
-            `Event dengan ID '${eventId}' tidak ditemukan`,
-        );
+        throw new AppError(errors.EVENT_NOT_FOUND);
     }
 
     if (event.status === EventStatus.draft || event.status === EventStatus.cancelled) {
-        throw new AttendanceServiceError(
-            400,
-            "EVENT_NOT_ACTIVE",
-            `Kehadiran tidak dapat dicatat untuk event berstatus '${event.status}'`,
-        );
+        throw new AppError(errors.EVENT_NOT_ACTIVE);
     }
 
     return event;
@@ -97,52 +85,13 @@ async function assertRegistrationInEvent(eventId: string, registrationId: string
     });
 
     if (!registration) {
-        throw new AttendanceServiceError(
-            404,
-            "REGISTRATION_NOT_FOUND",
-            `Pendaftaran dengan ID '${registrationId}' tidak ditemukan pada event ini`,
-        );
+        throw new AppError(errors.REGISTRATION_NOT_FOUND);
     }
 
     return registration;
 }
 
-export async function recordAttendance(eventId: string, input: RecordAttendanceInput) {
-    await assertActiveEvent(eventId);
-    await assertRegistrationInEvent(eventId, input.registration_id);
-
-    const attendedAt = input.is_attended ? new Date() : null;
-    const markedBy = normalizeMarkedBy(input.marked_by);
-
-    const saved = await prisma.attendance.upsert({
-        where: { registrationId: input.registration_id },
-        create: {
-            registrationId: input.registration_id,
-            eventId,
-            isAttended: input.is_attended,
-            attendedAt,
-            markedBy,
-        },
-        update: {
-            isAttended: input.is_attended,
-            attendedAt,
-            markedBy,
-        },
-        include: {
-            registration: {
-                select: {
-                    userName: true,
-                    userContact: true,
-                    registeredAt: true,
-                },
-            },
-        },
-    });
-
-    return serializeAttendance(saved);
-}
-
-export async function updateAttendanceByRegistration(
+async function upsertAttendance(
     eventId: string,
     registrationId: string,
     input: UpdateAttendanceInput,
@@ -168,17 +117,26 @@ export async function updateAttendanceByRegistration(
             markedBy,
         },
         include: {
-            registration: {
-                select: {
-                    userName: true,
-                    userContact: true,
-                    registeredAt: true,
-                },
-            },
+            registration: { select: registrationSelect },
         },
     });
 
     return serializeAttendance(saved);
+}
+
+export async function recordAttendance(eventId: string, input: RecordAttendanceInput) {
+    return upsertAttendance(eventId, input.registration_id, {
+        is_attended: input.is_attended,
+        marked_by: input.marked_by,
+    });
+}
+
+export async function updateAttendanceByRegistration(
+    eventId: string,
+    registrationId: string,
+    input: UpdateAttendanceInput,
+) {
+    return upsertAttendance(eventId, registrationId, input);
 }
 
 export async function listAttendancesByEvent(eventId: string, query: ListAttendancesQuery) {
@@ -188,11 +146,7 @@ export async function listAttendancesByEvent(eventId: string, query: ListAttenda
     });
 
     if (!event) {
-        throw new AttendanceServiceError(
-            404,
-            "EVENT_NOT_FOUND",
-            `Event dengan ID '${eventId}' tidak ditemukan`,
-        );
+        throw new AppError(errors.EVENT_NOT_FOUND);
     }
 
     const where: Prisma.AttendanceWhereInput = { eventId };
@@ -215,13 +169,7 @@ export async function listAttendancesByEvent(eventId: string, query: ListAttenda
         where,
         orderBy: [{ attendedAt: "desc" }, { id: "asc" }],
         include: {
-            registration: {
-                select: {
-                    userName: true,
-                    userContact: true,
-                    registeredAt: true,
-                },
-            },
+            registration: { select: registrationSelect },
         },
     });
 
@@ -237,22 +185,12 @@ export async function getAttendanceByRegistrationId(eventId: string, registratio
             registrationId,
         },
         include: {
-            registration: {
-                select: {
-                    userName: true,
-                    userContact: true,
-                    registeredAt: true,
-                },
-            },
+            registration: { select: registrationSelect },
         },
     });
 
     if (!attendance) {
-        throw new AttendanceServiceError(
-            404,
-            "ATTENDANCE_NOT_FOUND",
-            `Data kehadiran untuk pendaftaran '${registrationId}' pada event ini belum tercatat`,
-        );
+        throw new AppError(errors.ATTENDANCE_NOT_FOUND);
     }
 
     return serializeAttendance(attendance);
