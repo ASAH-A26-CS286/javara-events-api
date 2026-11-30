@@ -1,21 +1,10 @@
 import crypto from "node:crypto";
 import { env } from "../config/env";
+import { AppError, errors } from "../constants/errors";
 import { prisma } from "../lib/prisma";
 
 const TOKEN_TTL_SECONDS = 60 * 60 * 24; // 24 jam
 const DEV_FALLBACK_JWT_SECRET = "javara-dev-jwt-secret-change-in-production";
-
-export class AuthServiceError extends Error {
-    statusCode: number;
-    code: string;
-
-    constructor(statusCode: number, code: string, message: string) {
-        super(message);
-        this.name = "AuthServiceError";
-        this.statusCode = statusCode;
-        this.code = code;
-    }
-}
 
 export interface AdminTokenPayload {
     sub: string;
@@ -33,11 +22,7 @@ function getJwtSecret(): string {
     }
 
     if (env.nodeEnv === "production") {
-        throw new AuthServiceError(
-            500,
-            "JWT_SECRET_MISSING",
-            "Konfigurasi JWT_SECRET belum diatur pada lingkungan produksi",
-        );
+        throw new AppError(errors.JWT_SECRET_MISSING);
     }
 
     return DEV_FALLBACK_JWT_SECRET;
@@ -112,7 +97,7 @@ export function verifyAdminToken(token: string): AdminTokenPayload {
     const secret = getJwtSecret();
     const segments = token.split(".");
     if (segments.length !== 3) {
-        throw new AuthServiceError(401, "INVALID_TOKEN", "Format token autentikasi tidak valid");
+        throw new AppError(errors.INVALID_TOKEN);
     }
 
     const [headerSegment, payloadSegment, sigSegment] = segments;
@@ -125,26 +110,26 @@ export function verifyAdminToken(token: string): AdminTokenPayload {
         const padLength = (4 - (normalized.length % 4)) % 4;
         providedSig = Buffer.from(normalized + "=".repeat(padLength), "base64");
     } catch {
-        throw new AuthServiceError(401, "INVALID_TOKEN", "Signature token tidak valid");
+        throw new AppError(errors.INVALID_TOKEN);
     }
 
     if (
         expectedSig.length !== providedSig.length ||
         !crypto.timingSafeEqual(expectedSig, providedSig)
     ) {
-        throw new AuthServiceError(401, "INVALID_TOKEN", "Token autentikasi tidak valid");
+        throw new AppError(errors.INVALID_TOKEN);
     }
 
     let parsedPayload: AdminTokenPayload;
     try {
         parsedPayload = JSON.parse(fromBase64Url(payloadSegment)) as AdminTokenPayload;
     } catch {
-        throw new AuthServiceError(401, "INVALID_TOKEN", "Payload token tidak dapat dibaca");
+        throw new AppError(errors.INVALID_TOKEN);
     }
 
     const now = Math.floor(Date.now() / 1000);
     if (!parsedPayload.sub || !parsedPayload.exp || parsedPayload.exp <= now) {
-        throw new AuthServiceError(401, "TOKEN_EXPIRED", "Token autentikasi sudah kedaluwarsa");
+        throw new AppError(errors.TOKEN_EXPIRED);
     }
 
     return parsedPayload;
@@ -170,11 +155,7 @@ export async function loginAdmin(emailInput: string, passwordInput: string) {
     });
 
     if (!admin || !verifyPassword(passwordInput, admin.passwordHash)) {
-        throw new AuthServiceError(
-            401,
-            "INVALID_CREDENTIALS",
-            "Email atau password admin tidak valid",
-        );
+        throw new AppError(errors.INVALID_CREDENTIALS);
     }
 
     const { token, expiresIn } = signAdminToken({
@@ -209,7 +190,7 @@ export async function getAdminProfile(adminId: string) {
     });
 
     if (!admin) {
-        throw new AuthServiceError(404, "ADMIN_NOT_FOUND", "Akun admin tidak ditemukan");
+        throw new AppError(errors.ADMIN_NOT_FOUND);
     }
 
     return {

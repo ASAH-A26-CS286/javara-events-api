@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from "express";
-import { AdminTokenPayload, AuthServiceError, verifyAdminToken } from "../services/auth.service";
+import { AppError, errors } from "../constants/errors";
+import { AdminTokenPayload, verifyAdminToken } from "../services/auth.service";
 
 declare global {
     namespace Express {
@@ -9,58 +10,25 @@ declare global {
     }
 }
 
-function meta() {
-    return { timestamp: new Date().toISOString() };
-}
-
-export function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
+export function requireAdminAuth(req: Request, _res: Response, next: NextFunction) {
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({
-            success: false,
-            error: {
-                code: "UNAUTHORIZED",
-                message: "Token autentikasi wajib disertakan pada header Authorization (Bearer)",
-            },
-            meta: meta(),
-        });
+        return next(new AppError(errors.TOKEN_MISSING));
     }
 
     const token = authHeader.slice("Bearer ".length).trim();
     if (!token) {
-        return res.status(401).json({
-            success: false,
-            error: {
-                code: "UNAUTHORIZED",
-                message: "Token autentikasi kosong",
-            },
-            meta: meta(),
-        });
+        return next(new AppError(errors.TOKEN_MISSING));
     }
 
     try {
         req.admin = verifyAdminToken(token);
         return next();
     } catch (err) {
-        if (err instanceof AuthServiceError) {
-            return res.status(err.statusCode).json({
-                success: false,
-                error: {
-                    code: err.code,
-                    message: err.message,
-                },
-                meta: meta(),
-            });
+        if (err instanceof AppError) {
+            return next(err);
         }
-
-        return res.status(401).json({
-            success: false,
-            error: {
-                code: "INVALID_TOKEN",
-                message: "Token autentikasi tidak valid",
-            },
-            meta: meta(),
-        });
+        return next(new AppError(errors.INVALID_TOKEN));
     }
 }

@@ -91,6 +91,37 @@ export const errors = {
         status: 409,
         message: "Kontak ini sudah terdaftar di event ini",
     },
+    // Auth
+    INVALID_CREDENTIALS: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "Email atau password admin tidak valid",
+    },
+    TOKEN_MISSING: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "Token autentikasi wajib disertakan pada header Authorization (Bearer)",
+    },
+    INVALID_TOKEN: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "Token autentikasi tidak valid",
+    },
+    TOKEN_EXPIRED: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "Token autentikasi sudah kedaluwarsa",
+    },
+    ADMIN_NOT_FOUND: {
+        code: ErrorCode.NOT_FOUND,
+        status: 404,
+        message: "Akun admin tidak ditemukan",
+    },
+    JWT_SECRET_MISSING: {
+        code: ErrorCode.INTERNAL_SERVER_ERROR,
+        status: 500,
+        message: "Konfigurasi JWT_SECRET belum diatur pada lingkungan produksi",
+    },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorKey = keyof typeof errors;
