@@ -1,10 +1,7 @@
 import crypto from "node:crypto";
 import { NextFunction, Request, Response } from "express";
 import { env } from "../config/env";
-
-function meta() {
-    return { timestamp: new Date().toISOString() };
-}
+import { AppError, errors } from "../constants/errors";
 
 function extractInternalApiKey(req: Request): string | null {
     const directHeader = req.headers["x-api-key"] ?? req.headers["x-internal-api-key"];
@@ -32,40 +29,19 @@ function isKeyMatch(providedKey: string, expectedKey: string): boolean {
     return crypto.timingSafeEqual(providedBuf, expectedBuf);
 }
 
-export function requireInternalApiKey(req: Request, res: Response, next: NextFunction) {
+export function requireInternalApiKey(req: Request, _res: Response, next: NextFunction) {
     const expectedKey = env.aiInternalApiKey.trim();
     if (!expectedKey) {
-        return res.status(503).json({
-            success: false,
-            error: {
-                code: "INTERNAL_API_KEY_NOT_CONFIGURED",
-                message: "Konfigurasi AI_INTERNAL_API_KEY belum diatur pada server",
-            },
-            meta: meta(),
-        });
+        return next(new AppError(errors.INTERNAL_API_KEY_NOT_CONFIGURED));
     }
 
     const providedKey = extractInternalApiKey(req);
     if (!providedKey) {
-        return res.status(401).json({
-            success: false,
-            error: {
-                code: "INTERNAL_API_KEY_MISSING",
-                message: "API key internal wajib disertakan pada header x-api-key",
-            },
-            meta: meta(),
-        });
+        return next(new AppError(errors.INTERNAL_API_KEY_MISSING));
     }
 
     if (!isKeyMatch(providedKey, expectedKey)) {
-        return res.status(403).json({
-            success: false,
-            error: {
-                code: "INVALID_INTERNAL_API_KEY",
-                message: "API key internal tidak valid",
-            },
-            meta: meta(),
-        });
+        return next(new AppError(errors.INVALID_INTERNAL_API_KEY));
     }
 
     return next();
