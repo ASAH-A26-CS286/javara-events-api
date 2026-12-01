@@ -39,7 +39,7 @@ export const openApiSpec: JsonObject = {
         title: "Javara Events API",
         version: "1.0.0",
         description:
-            "Dokumentasi REST API untuk Prototype Event Management & AI-Powered Promotional Content Javara (Tim A26-CS286). Endpoint dengan ikon gembok merupakan endpoint khusus admin dan memerlukan header `Authorization: Bearer <access_token>` dari `POST /api/v1/auth/login`.",
+            "Dokumentasi REST API untuk Prototype Event Management & AI-Powered Promotional Content Javara. Endpoint dengan ikon gembok merupakan endpoint khusus admin dan memerlukan header `Authorization: Bearer <access_token>` dari `POST /api/v1/auth/login`.",
     },
     servers: [
         {
@@ -49,13 +49,13 @@ export const openApiSpec: JsonObject = {
     ],
     tags: [
         { name: "Health", description: "Pemeriksaan status layanan API" },
-        { name: "Auth", description: "Autentikasi dan profil sesi admin (WBS 4.3.1)" },
-        { name: "Events", description: "Pengelolaan data event Javara (WBS 4.2.1)" },
-        { name: "Registrations", description: "Pendaftaran peserta event (WBS 4.2.2)" },
-        { name: "Attendances", description: "Pencatatan kehadiran peserta event (WBS 4.2.3)" },
+        { name: "Auth", description: "Autentikasi dan profil sesi admin" },
+        { name: "Events", description: "Pengelolaan data event Javara" },
+        { name: "Registrations", description: "Pendaftaran peserta event" },
+        { name: "Attendances", description: "Pencatatan kehadiran peserta event" },
         {
             name: "AI Generator",
-            description: "Penghubung pembuatan caption & gambar promosi ke AI service (WBS 4.4.2)",
+            description: "Penghubung pembuatan caption & gambar promosi ke AI service",
         },
     ],
     components: {
