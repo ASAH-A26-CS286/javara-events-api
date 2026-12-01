@@ -3,10 +3,6 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { env } from "../config/env";
 
-if (!env.databaseUrl) {
-    throw new Error("DATABASE_URL belum diatur di .env");
-}
-
 const globalForPrisma = globalThis as unknown as {
     prisma?: PrismaClient;
     pgPool?: Pool;
