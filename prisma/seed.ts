@@ -260,12 +260,17 @@ async function main() {
     console.log("Seeding data sintetis Javara Events selesai!");
 }
 
-main()
-    .catch((err) => {
+async function run() {
+    try {
+        await main();
+    } catch (err) {
         console.error("Gagal menjalankan seed:", err);
-        process.exit(1);
-    })
-    .finally(async () => {
+        // exitCode (not exit()) so the connections below still close cleanly.
+        process.exitCode = 1;
+    } finally {
         await prisma.$disconnect();
         await pool.end();
-    });
+    }
+}
+
+void run();
