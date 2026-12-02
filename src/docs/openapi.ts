@@ -57,6 +57,10 @@ export const openApiSpec: JsonObject = {
             name: "AI Generator",
             description: "Penghubung pembuatan caption & gambar promosi ke AI service",
         },
+        {
+            name: "Telegram",
+            description: "Webhook bot Telegram untuk penautan akun (/start) dan opt-out (/stop)",
+        },
     ],
     components: {
         securitySchemes: {
@@ -263,6 +267,12 @@ export const openApiSpec: JsonObject = {
                     user_contact: { type: "string", example: "rina@example.com" },
                     telegram_opt_in: { type: "boolean", example: true },
                     telegram_link_token: { type: "string", nullable: true },
+                    telegram_deep_link: {
+                        type: "string",
+                        nullable: true,
+                        example:
+                            "https://t.me/javara_events_bot?start=31feca995525e84b519ad3f283b9f1bd",
+                    },
                     reminded_at: { type: "string", format: "date-time", nullable: true },
                     feedback_requested_at: {
                         type: "string",
@@ -754,6 +764,41 @@ export const openApiSpec: JsonObject = {
                     502: errorResponse("AI service mengembalikan error"),
                     503: errorResponse("AI service tidak dapat dihubungi"),
                     504: errorResponse("Permintaan ke AI service timeout"),
+                },
+            },
+        },
+
+        "/telegram/webhook": {
+            post: {
+                tags: ["Telegram"],
+                summary: "Menerima update webhook dari server Telegram",
+                parameters: [
+                    {
+                        name: "x-telegram-bot-api-secret-token",
+                        in: "header",
+                        required: true,
+                        description: "Secret token yang didaftarkan saat setWebhook",
+                        schema: { type: "string" },
+                    },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                additionalProperties: true,
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: successResponse("Update webhook Telegram berhasil diproses", {
+                        type: "object",
+                        additionalProperties: true,
+                    }),
+                    401: errorResponse("Secret token webhook Telegram tidak valid"),
+                    422: errorResponse("Payload webhook Telegram tidak valid"),
                 },
             },
         },

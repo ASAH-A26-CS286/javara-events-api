@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
+import { env } from "../config/env";
 import { EventStatus } from "../constants/enums";
 import { AppError, errors } from "../constants/errors";
 
@@ -23,6 +24,13 @@ function normalizeUserContact(raw: string): string {
     return trimmed.replace(/[\s\-()]/g, "");
 }
 
+function buildTelegramDeepLink(token: string | null): string | null {
+    if (!token || !env.telegramBotUsername) {
+        return null;
+    }
+    return `https://t.me/${env.telegramBotUsername}?start=${token}`;
+}
+
 function serializeRegistration(reg: {
     id: string;
     eventId: string;
@@ -41,6 +49,7 @@ function serializeRegistration(reg: {
         user_contact: reg.userContact,
         telegram_opt_in: reg.telegramOptIn,
         telegram_link_token: reg.telegramLinkToken,
+        telegram_deep_link: buildTelegramDeepLink(reg.telegramLinkToken),
         reminded_at: reg.remindedAt,
         feedback_requested_at: reg.feedbackRequestedAt,
         registered_at: reg.registeredAt,
