@@ -4,7 +4,6 @@ import { AppError, errors } from "../constants/errors";
 import { prisma } from "../lib/prisma";
 
 const TOKEN_TTL_SECONDS = 60 * 60 * 24; // 24 jam
-const DEV_FALLBACK_JWT_SECRET = "javara-dev-jwt-secret-change-in-production";
 
 export interface AdminTokenPayload {
     sub: string;
@@ -17,15 +16,11 @@ export interface AdminTokenPayload {
 
 function getJwtSecret(): string {
     const configured = env.jwtSecret.trim();
-    if (configured.length > 0) {
-        return configured;
-    }
-
-    if (env.nodeEnv === "production") {
+    if (configured.length === 0) {
         throw new AppError(errors.JWT_SECRET_MISSING);
     }
 
-    return DEV_FALLBACK_JWT_SECRET;
+    return configured;
 }
 
 function toBase64Url(input: string | Buffer): string {
@@ -49,21 +44,18 @@ export function hashPassword(plainPassword: string): string {
 }
 
 export function verifyPassword(plainPassword: string, storedHash: string): boolean {
-    if (!storedHash) return false;
+    if (!storedHash || !plainPassword) return false;
 
     const parts = storedHash.split(":");
-    if (parts.length === 2 && parts[0].length > 0 && parts[1].length > 0) {
-        const [salt, originalHex] = parts;
-        const derivedBuf = crypto.scryptSync(plainPassword, salt, 64);
-        const originalBuf = Buffer.from(originalHex, "hex");
-        if (derivedBuf.length !== originalBuf.length) return false;
-        return crypto.timingSafeEqual(derivedBuf, originalBuf);
+    if (parts.length !== 2 || parts[0].length === 0 || parts[1].length === 0) {
+        return false;
     }
 
-    const inputBuf = Buffer.from(plainPassword, "utf8");
-    const storedBuf = Buffer.from(storedHash, "utf8");
-    if (inputBuf.length !== storedBuf.length) return false;
-    return crypto.timingSafeEqual(inputBuf, storedBuf);
+    const [salt, originalHex] = parts;
+    const derivedBuf = crypto.scryptSync(plainPassword, salt, 64);
+    const originalBuf = Buffer.from(originalHex, "hex");
+    if (derivedBuf.length !== originalBuf.length) return false;
+    return crypto.timingSafeEqual(derivedBuf, originalBuf);
 }
 
 export function signAdminToken(admin: { id: string; email: string; name: string }): {
