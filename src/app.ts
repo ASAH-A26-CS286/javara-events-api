@@ -3,6 +3,7 @@ import cors from "cors";
 import docsRouter from "./routes/docs.route";
 import healthRouter from "./routes/health.route";
 import eventRouter from "./routes/event.route";
+import telegramRouter from "./routes/telegram.route";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
 
 export function createApp() {
@@ -14,6 +15,7 @@ export function createApp() {
     app.use("/api/v1/docs", docsRouter);
     app.use("/api/v1/health", healthRouter);
     app.use("/api/v1/events", eventRouter);
+    app.use("/api/v1/telegram", telegramRouter);
 
     app.use(notFoundHandler);
     app.use(errorHandler);
