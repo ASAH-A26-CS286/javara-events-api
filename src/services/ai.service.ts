@@ -1,34 +1,103 @@
+import crypto from "node:crypto";
 import { env } from "../config/env";
-import { AppError, ErrorCode, errors } from "../constants/errors";
+import { LocationType } from "../constants/enums";
+import { AppError, errors } from "../constants/errors";
 import { prisma } from "../lib/prisma";
 
-const AI_REQUEST_TIMEOUT_MS = 25000;
+export const AI_CAPTION_TIMEOUT_MS = 25_000;
+export const AI_IMAGE_TIMEOUT_MS = 45_000;
+
+export type ImageRatio = "4:5" | "9:16";
+
+export interface PromoEventPayload {
+    id: string;
+    title: string;
+    theme: string | null;
+    scheduled_at: string;
+    location_type: LocationType;
+    location_name: string;
+    collaborator: string | null;
+}
+
+export interface CaptionEventPayload extends PromoEventPayload {
+    description: string | null;
+    target_participants: number | null;
+    registration_url: string | null;
+}
+
+export interface AiGenerateCaptionRequest {
+    event: CaptionEventPayload;
+    is_regenerate: boolean;
+    attempt: number;
+}
+
+export interface AiGenerateCaptionResponse {
+    caption: string;
+    model_used: string;
+    fallback_used: boolean;
+    disclaimer: string;
+    latency_ms: number;
+}
+
+export interface AiGenerateImageRequest {
+    event: PromoEventPayload;
+    ratios: ImageRatio[];
+    is_regenerate: boolean;
+}
+
+export interface AiImageError {
+    code: string;
+    message: string;
+}
+
+export interface AiImageResult {
+    ratio: ImageRatio;
+    status: "success" | "failed";
+    mime_type: "image/png" | null;
+    width: number | null;
+    height: number | null;
+    image_base64: string | null;
+    model_used: string | null;
+    fallback_used: boolean;
+    error: AiImageError | null;
+}
+
+export interface AiGenerateImageResponse {
+    images: AiImageResult[];
+    disclaimer: string;
+    latency_ms: number;
+}
 
 export interface GenerateCaptionInput {
-    event_id?: string;
-    topic: string;
-    tone?: string;
-    platform?: string;
-    language?: string;
-    extra_context?: string | null;
+    event_id: string;
+    is_regenerate?: boolean;
+    attempt?: number;
+    registration_url?: string | null;
 }
 
 export interface GenerateImageInput {
-    event_id?: string;
-    prompt: string;
-    style?: string;
-    aspect_ratio?: string;
-    negative_prompt?: string | null;
+    event_id: string;
+    ratios?: ImageRatio[];
+    is_regenerate?: boolean;
 }
 
-function buildAiHeaders(): Record<string, string> {
+interface AiErrorEnvelope {
+    error?: {
+        code?: unknown;
+        message?: unknown;
+        details?: unknown;
+    };
+}
+
+function buildAiHeaders(requestId: string): Record<string, string> {
     const headers: Record<string, string> = {
         "Content-Type": "application/json",
+        "X-Request-Id": requestId,
     };
 
     const apiKey = env.aiInternalApiKey.trim();
     if (apiKey.length > 0) {
-        headers["x-api-key"] = apiKey;
+        headers["X-API-Key"] = apiKey;
     }
 
     return headers;
@@ -43,11 +112,7 @@ function getAiEndpointUrl(path: "/generate-caption" | "/generate-image"): string
     return `${baseUrl}${path}`;
 }
 
-async function resolveEventContext(eventId?: string) {
-    if (!eventId || eventId.trim().length === 0) {
-        return null;
-    }
-
+async function fetchEventForAi(eventId: string) {
     const event = await prisma.event.findUnique({
         where: { id: eventId.trim() },
         select: {
@@ -59,46 +124,67 @@ async function resolveEventContext(eventId?: string) {
             locationType: true,
             locationName: true,
             collaborator: true,
-            status: true,
+            targetParticipants: true,
         },
     });
 
     if (!event) {
-        return null;
+        throw new AppError(errors.EVENT_NOT_FOUND);
     }
 
-    return {
-        id: event.id,
-        title: event.title,
-        theme: event.theme,
-        description: event.description,
-        scheduled_at: event.scheduledAt,
-        location_type: event.locationType,
-        location_name: event.locationName,
-        collaborator: event.collaborator,
-        status: event.status,
-    };
+    return event;
 }
 
-async function postToAiService(
+function extractAiErrorInfo(parsedBody: unknown): {
+    code: string | null;
+    details: unknown;
+} {
+    if (typeof parsedBody !== "object" || parsedBody === null) {
+        return { code: null, details: null };
+    }
+
+    const envelope = parsedBody as AiErrorEnvelope;
+    const code = typeof envelope.error?.code === "string" ? envelope.error.code : null;
+    return { code, details: envelope.error?.details ?? null };
+}
+
+async function postToAiService<TResponse>(
     path: "/generate-caption" | "/generate-image",
-    payload: Record<string, unknown>,
-) {
+    payload: unknown,
+    timeoutMs: number,
+    requestId: string,
+): Promise<{ requestId: string; data: TResponse }> {
     const url = getAiEndpointUrl(path);
+    const startedAt = Date.now();
 
     let response: Response;
     try {
         response = await fetch(url, {
             method: "POST",
-            headers: buildAiHeaders(),
+            headers: buildAiHeaders(requestId),
             body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS),
+            signal: AbortSignal.timeout(timeoutMs),
         });
     } catch (err) {
-        const isTimeout = err instanceof Error && err.name === "TimeoutError";
-        throw new AppError(isTimeout ? errors.AI_SERVICE_TIMEOUT : errors.AI_SERVICE_UNAVAILABLE);
+        const elapsedMs = Date.now() - startedAt;
+        const isTimeout =
+            err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+
+        if (isTimeout) {
+            console.warn(
+                `[AI] Timeout calling ${path} after ${elapsedMs}ms (request_id=${requestId})`,
+            );
+            throw new AppError(errors.AI_SERVICE_TIMEOUT);
+        }
+
+        console.error(
+            `[AI] Network error calling ${path} (request_id=${requestId}):`,
+            err instanceof Error ? err.message : String(err),
+        );
+        throw new AppError(errors.AI_SERVICE_UNAVAILABLE);
     }
 
+    const responseRequestId = response.headers.get("x-request-id") ?? requestId;
     const rawText = await response.text();
     let parsedBody: unknown = null;
     if (rawText.length > 0) {
@@ -110,63 +196,103 @@ async function postToAiService(
     }
 
     if (!response.ok) {
-        const errorMessage =
-            typeof parsedBody === "object" &&
-            parsedBody !== null &&
-            "message" in parsedBody &&
-            typeof (parsedBody as { message?: unknown }).message === "string"
-                ? (parsedBody as { message: string }).message
-                : `AI service mengembalikan status error ${response.status}`;
+        const { code: aiErrorCode, details } = extractAiErrorInfo(parsedBody);
 
-        const status = response.status >= 400 && response.status < 600 ? response.status : 502;
+        if (response.status === 503 || aiErrorCode === "MODEL_NOT_READY") {
+            console.warn(
+                `[AI] Service unavailable on ${path}: status=${response.status} code=${aiErrorCode ?? "unknown"} (request_id=${responseRequestId})`,
+            );
+            throw new AppError(errors.AI_SERVICE_UNAVAILABLE);
+        }
 
-        throw new AppError({
-            code: ErrorCode.AI_SERVICE_ERROR,
-            status,
-            message: errorMessage,
-        });
+        console.error(
+            `[AI] Error response on ${path}: status=${response.status} code=${aiErrorCode ?? "unknown"} (request_id=${responseRequestId})`,
+            details ?? "",
+        );
+        throw new AppError(errors.AI_SERVICE_ERROR);
     }
 
-    return parsedBody;
-}
+    if (typeof parsedBody !== "object" || parsedBody === null) {
+        console.error(
+            `[AI] Invalid non-JSON response on ${path} (request_id=${responseRequestId})`,
+        );
+        throw new AppError(errors.AI_SERVICE_ERROR);
+    }
 
-export async function generateCaption(input: GenerateCaptionInput) {
-    const eventContext = await resolveEventContext(input.event_id);
-
-    const payload: Record<string, unknown> = {
-        topic: input.topic,
-        language: input.language || "id",
-    };
-
-    if (input.event_id) payload.event_id = input.event_id;
-    if (input.tone) payload.tone = input.tone;
-    if (input.platform) payload.platform = input.platform;
-    if (input.extra_context) payload.extra_context = input.extra_context;
-    if (eventContext) payload.event_context = eventContext;
-
-    const result = await postToAiService("/generate-caption", payload);
     return {
-        endpoint: "/generate-caption",
-        result,
+        requestId: responseRequestId,
+        data: parsedBody as TResponse,
     };
 }
 
-export async function generateImage(input: GenerateImageInput) {
-    const eventContext = await resolveEventContext(input.event_id);
+export async function requestGenerateCaption(
+    payload: AiGenerateCaptionRequest,
+    requestId: string = crypto.randomUUID(),
+): Promise<{ requestId: string; data: AiGenerateCaptionResponse }> {
+    return postToAiService<AiGenerateCaptionResponse>(
+        "/generate-caption",
+        payload,
+        AI_CAPTION_TIMEOUT_MS,
+        requestId,
+    );
+}
 
-    const payload: Record<string, unknown> = {
-        prompt: input.prompt,
+export async function requestGenerateImage(
+    payload: AiGenerateImageRequest,
+    requestId: string = crypto.randomUUID(),
+): Promise<{ requestId: string; data: AiGenerateImageResponse }> {
+    return postToAiService<AiGenerateImageResponse>(
+        "/generate-image",
+        payload,
+        AI_IMAGE_TIMEOUT_MS,
+        requestId,
+    );
+}
+
+export async function generateCaption(
+    input: GenerateCaptionInput,
+): Promise<{ requestId: string; data: AiGenerateCaptionResponse }> {
+    const event = await fetchEventForAi(input.event_id);
+    const trimmedUrl = input.registration_url?.trim();
+
+    const payload: AiGenerateCaptionRequest = {
+        event: {
+            id: event.id,
+            title: event.title,
+            theme: event.theme || null,
+            description: event.description ?? null,
+            scheduled_at: event.scheduledAt.toISOString(),
+            location_type: event.locationType,
+            location_name: event.locationName,
+            collaborator: event.collaborator ?? null,
+            target_participants: event.targetParticipants > 0 ? event.targetParticipants : null,
+            registration_url: trimmedUrl && trimmedUrl.length > 0 ? trimmedUrl : null,
+        },
+        is_regenerate: input.is_regenerate ?? false,
+        attempt: input.attempt ?? 1,
     };
 
-    if (input.event_id) payload.event_id = input.event_id;
-    if (input.style) payload.style = input.style;
-    if (input.aspect_ratio) payload.aspect_ratio = input.aspect_ratio;
-    if (input.negative_prompt) payload.negative_prompt = input.negative_prompt;
-    if (eventContext) payload.event_context = eventContext;
+    return requestGenerateCaption(payload);
+}
 
-    const result = await postToAiService("/generate-image", payload);
-    return {
-        endpoint: "/generate-image",
-        result,
+export async function generateImage(
+    input: GenerateImageInput,
+): Promise<{ requestId: string; data: AiGenerateImageResponse }> {
+    const event = await fetchEventForAi(input.event_id);
+
+    const payload: AiGenerateImageRequest = {
+        event: {
+            id: event.id,
+            title: event.title,
+            theme: event.theme || null,
+            scheduled_at: event.scheduledAt.toISOString(),
+            location_type: event.locationType,
+            location_name: event.locationName,
+            collaborator: event.collaborator ?? null,
+        },
+        ratios: input.ratios && input.ratios.length > 0 ? input.ratios : ["4:5", "9:16"],
+        is_regenerate: input.is_regenerate ?? false,
     };
+
+    return requestGenerateImage(payload);
 }
