@@ -1,0 +1,31 @@
+# Builds and pushes both images to Artifact Registry. Tag images with the
+# commit SHA so each deploy can be rolled back to a known image:
+#   gcloud builds submit --project=asah-a26-cs286 --config cloudbuild.yaml \
+#     --substitutions=_TAG=$(git rev-parse --short HEAD)
+# Other defaults can be overridden the same way (_REGION, _REPOSITORY).
+
+substitutions:
+  _REGION: asia-southeast2
+  _REPOSITORY: cloud-run-source-deploy
+  _TAG: latest
+
+steps:
+  - id: build-api
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --target=runtime
+      - --tag=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/javara-events-api:${_TAG}
+      - .
+
+  - id: build-migrate
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --target=migrate
+      - --tag=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/javara-events-api-migrate:${_TAG}
+      - .
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/javara-events-api:${_TAG}
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/javara-events-api-migrate:${_TAG}
