@@ -1,0 +1,28 @@
+# Dependencies and build output are produced inside the image
+node_modules
+dist
+
+# Secrets never go into the image; Cloud Run injects them at runtime
+.env
+.env.*
+
+# Local seed data (gitignored, not needed at runtime)
+prisma/seed-data
+
+# VCS, tooling, and docs
+.git
+.github
+.husky
+.vscode
+.agents
+.claude
+.cursor
+.devin
+docs
+coverage
+*.log
+*.md
+Dockerfile
+.dockerignore
+docker-compose.yml
+cloudbuild.yaml
