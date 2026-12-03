@@ -99,7 +99,11 @@ async function upsertAttendance(
     await assertActiveEvent(eventId);
     await assertRegistrationInEvent(eventId, registrationId);
 
-    const attendedAt = input.is_attended ? new Date() : null;
+    const existing = await prisma.attendance.findUnique({
+        where: { registrationId },
+        select: { attendedAt: true },
+    });
+    const attendedAt = input.is_attended ? (existing?.attendedAt ?? new Date()) : null;
     const markedBy = normalizeMarkedBy(input.marked_by);
 
     const saved = await prisma.attendance.upsert({
@@ -116,12 +120,14 @@ async function upsertAttendance(
             attendedAt,
             markedBy,
         },
-        include: {
-            registration: { select: registrationSelect },
-        },
     });
 
-    return serializeAttendance(saved);
+    const registration = await prisma.registration.findUniqueOrThrow({
+        where: { id: registrationId },
+        select: registrationSelect,
+    });
+
+    return serializeAttendance({ ...saved, registration });
 }
 
 export async function recordAttendance(eventId: string, input: RecordAttendanceInput) {
@@ -167,7 +173,7 @@ export async function listAttendancesByEvent(eventId: string, query: ListAttenda
 
     const attendances = await prisma.attendance.findMany({
         where,
-        orderBy: [{ attendedAt: "desc" }, { id: "asc" }],
+        orderBy: [{ attendedAt: { sort: "desc", nulls: "last" } }, { id: "asc" }],
         include: {
             registration: { select: registrationSelect },
         },
