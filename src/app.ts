@@ -3,17 +3,20 @@ import cors from "cors";
 import docsRouter from "./routes/docs.route";
 import healthRouter from "./routes/health.route";
 import eventRouter from "./routes/event.route";
+import chatRouter from "./routes/chat.route";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
 
 export function createApp() {
     const app = express();
 
+    app.set("trust proxy", 1);
     app.use(cors());
     app.use(express.json());
 
     app.use("/api/v1/docs", docsRouter);
     app.use("/api/v1/health", healthRouter);
     app.use("/api/v1/events", eventRouter);
+    app.use("/api/v1/chat", chatRouter);
 
     app.use(notFoundHandler);
     app.use(errorHandler);
