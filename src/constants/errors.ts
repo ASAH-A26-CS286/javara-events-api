@@ -91,6 +91,51 @@ export const errors = {
         status: 409,
         message: "Kontak ini sudah terdaftar di event ini",
     },
+
+    // Attendances
+    EVENT_NOT_ACTIVE: {
+        code: ErrorCode.BAD_REQUEST,
+        status: 400,
+        message: "Kehadiran tidak dapat dicatat untuk event berstatus 'draft' atau 'cancelled'",
+    },
+    ATTENDANCE_NOT_FOUND: {
+        code: ErrorCode.NOT_FOUND,
+        status: 404,
+        message: "Data kehadiran belum tercatat untuk pendaftaran ini",
+    },
+
+    // Auth
+    INVALID_CREDENTIALS: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "Email atau password admin tidak valid",
+    },
+    TOKEN_MISSING: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "Token autentikasi wajib disertakan pada header Authorization (Bearer)",
+    },
+    INVALID_TOKEN: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "Token autentikasi tidak valid",
+    },
+    TOKEN_EXPIRED: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "Token autentikasi sudah kedaluwarsa",
+    },
+    ADMIN_NOT_FOUND: {
+        code: ErrorCode.NOT_FOUND,
+        status: 404,
+        message: "Akun admin tidak ditemukan",
+    },
+    JWT_SECRET_MISSING: {
+        code: ErrorCode.INTERNAL_SERVER_ERROR,
+        status: 500,
+        message: "Konfigurasi JWT_SECRET belum diatur pada lingkungan produksi",
+    },
+
     // Internal API Key
     INTERNAL_API_KEY_NOT_CONFIGURED: {
         code: ErrorCode.AI_SERVICE_UNAVAILABLE,
