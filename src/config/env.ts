@@ -14,4 +14,5 @@ export const env = {
     aiServiceUrl: process.env.AI_SERVICE_URL || "http://localhost:8000",
     aiInternalApiKey: process.env.AI_INTERNAL_API_KEY || "",
     jwtSecret,
+    gcsBucket: (process.env.GCS_BUCKET || "").trim(),
 };
