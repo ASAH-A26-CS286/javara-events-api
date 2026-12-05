@@ -6,6 +6,7 @@ import {
     handleListEvents,
     handleUpdateEvent,
 } from "../controllers/event.controller";
+import attendanceRouter from "./attendance.route";
 import registrationRouter from "./registration.route";
 
 const router = Router();
@@ -17,5 +18,6 @@ router.patch("/:eventId", handleUpdateEvent);
 router.delete("/:eventId", handleDeleteEvent);
 
 router.use("/:eventId/registrations", registrationRouter);
+router.use("/:eventId/attendances", attendanceRouter);
 
 export default router;
