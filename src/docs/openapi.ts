@@ -57,6 +57,10 @@ export const openApiSpec: JsonObject = {
             name: "AI Generator",
             description: "Penghubung pembuatan caption & gambar promosi ke AI service",
         },
+        {
+            name: "Chat",
+            description: "Kanal chatbot publik Tanya Javara untuk widget web (WBS 4.8.1)",
+        },
     ],
     components: {
         securitySchemes: {
@@ -383,6 +387,60 @@ export const openApiSpec: JsonObject = {
                         type: "object",
                         additionalProperties: true,
                         description: "Payload hasil dari service javara-events-ai",
+                    },
+                },
+            },
+            WebChatRequest: {
+                type: "object",
+                required: ["message", "session_id"],
+                properties: {
+                    message: {
+                        type: "string",
+                        minLength: 1,
+                        maxLength: 500,
+                        example: "Apa aja produk unggulan di Javara Store Kemang?",
+                    },
+                    session_id: {
+                        type: "string",
+                        format: "uuid",
+                        description: "UUID v4 sesi anonim dari browser (sessionStorage)",
+                        example: "3f2b8c1e-7a4d-4e2b-9c11-5d0e6f7a8b9c",
+                    },
+                    event_id: {
+                        type: "string",
+                        maxLength: 100,
+                        nullable: true,
+                        description:
+                            "ID event opsional saat peserta berada di halaman detail event",
+                        example: "evt_001",
+                    },
+                },
+            },
+            WebChatData: {
+                type: "object",
+                required: ["reply", "session_id", "route"],
+                properties: {
+                    reply: {
+                        type: "string",
+                        example:
+                            "Javara Store Kemang menghadirkan berbagai produk pangan natural, organik, dan artisan Indonesia.",
+                    },
+                    session_id: {
+                        type: "string",
+                        format: "uuid",
+                        example: "3f2b8c1e-7a4d-4e2b-9c11-5d0e6f7a8b9c",
+                    },
+                    route: {
+                        type: "string",
+                        enum: [
+                            "event_context",
+                            "template",
+                            "rag",
+                            "escalate",
+                            "out_of_scope",
+                            "clarification",
+                        ],
+                        example: "rag",
                     },
                 },
             },
@@ -754,6 +812,33 @@ export const openApiSpec: JsonObject = {
                     502: errorResponse("AI service mengembalikan error"),
                     503: errorResponse("AI service tidak dapat dihubungi"),
                     504: errorResponse("Permintaan ke AI service timeout"),
+                },
+            },
+        },
+        "/chat": {
+            post: {
+                tags: ["Chat"],
+                summary: "Kirim pesan ke chatbot publik Tanya Javara (widget web)",
+                description:
+                    "Endpoint publik dengan rate limit maks 10 pesan/menit per IP dan per session_id. BE menyusun konteks event dari DB, meneruskan ke AI service /chat, dan menyimpan riwayat ke chat_logs.",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: { $ref: "#/components/schemas/WebChatRequest" },
+                        },
+                    },
+                },
+                responses: {
+                    200: successResponse("Balasan chatbot berhasil dibuat", {
+                        $ref: "#/components/schemas/WebChatData",
+                    }),
+                    404: errorResponse("Event yang dirujuk event_id tidak ditemukan"),
+                    422: errorResponse("Validasi pesan atau session_id gagal"),
+                    429: errorResponse("Batas 10 pesan/menit terlampaui"),
+                    502: errorResponse("AI service mengembalikan error"),
+                    503: errorResponse("AI service tidak tersedia atau model belum siap"),
+                    504: errorResponse("Permintaan ke AI service timeout (>30 detik)"),
                 },
             },
         },
