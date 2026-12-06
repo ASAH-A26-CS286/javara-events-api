@@ -5,8 +5,11 @@ import {
     handleRecordAttendance,
     handleUpdateAttendance,
 } from "../controllers/attendance.controller";
+import { requireAdminAuth } from "../middlewares/auth.middleware";
 
 const router = Router({ mergeParams: true });
+
+router.use(requireAdminAuth);
 
 router.get("/", handleListAttendances);
 router.get("/:registrationId", handleGetAttendanceByRegistrationId);

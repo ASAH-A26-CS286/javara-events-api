@@ -1,7 +1,10 @@
 import crypto from "node:crypto";
 import { env } from "../config/env";
 import { AppError, errors } from "../constants/errors";
+import { hashPassword, verifyPassword } from "../lib/password";
 import { prisma } from "../lib/prisma";
+
+export { hashPassword, verifyPassword };
 
 const TOKEN_TTL_SECONDS = 60 * 60 * 24; // 24 jam
 
@@ -35,27 +38,6 @@ function fromBase64Url(input: string): string {
     const normalized = input.replace(/-/g, "+").replace(/_/g, "/");
     const padLength = (4 - (normalized.length % 4)) % 4;
     return Buffer.from(normalized + "=".repeat(padLength), "base64").toString("utf8");
-}
-
-export function hashPassword(plainPassword: string): string {
-    const salt = crypto.randomBytes(16).toString("hex");
-    const derived = crypto.scryptSync(plainPassword, salt, 64).toString("hex");
-    return `${salt}:${derived}`;
-}
-
-export function verifyPassword(plainPassword: string, storedHash: string): boolean {
-    if (!storedHash || !plainPassword) return false;
-
-    const parts = storedHash.split(":");
-    if (parts.length !== 2 || parts[0].length === 0 || parts[1].length === 0) {
-        return false;
-    }
-
-    const [salt, originalHex] = parts;
-    const derivedBuf = crypto.scryptSync(plainPassword, salt, 64);
-    const originalBuf = Buffer.from(originalHex, "hex");
-    if (derivedBuf.length !== originalBuf.length) return false;
-    return crypto.timingSafeEqual(derivedBuf, originalBuf);
 }
 
 export function signAdminToken(admin: { id: string; email: string; name: string }): {
