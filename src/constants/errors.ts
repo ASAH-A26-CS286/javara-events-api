@@ -135,6 +135,18 @@ export const errors = {
         status: 500,
         message: "Konfigurasi JWT_SECRET belum diatur pada lingkungan produksi",
     },
+
+    // Telegram
+    INVALID_WEBHOOK_SECRET: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "Secret token webhook Telegram tidak valid",
+    },
+    TELEGRAM_BOT_UNCONFIGURED: {
+        code: ErrorCode.AI_SERVICE_UNAVAILABLE,
+        status: 503,
+        message: "Konfigurasi Telegram bot belum lengkap",
+    },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorKey = keyof typeof errors;
