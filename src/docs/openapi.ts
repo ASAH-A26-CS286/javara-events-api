@@ -273,6 +273,12 @@ export const openApiSpec: JsonObject = {
                         example:
                             "https://t.me/javara_events_bot?start=31feca995525e84b519ad3f283b9f1bd",
                     },
+                    telegram_linked: {
+                        type: "boolean",
+                        example: false,
+                        description:
+                            "Bernilai true jika peserta sudah menautkan akun Telegram (/start) dan belum menjalankan /stop.",
+                    },
                     reminded_at: { type: "string", format: "date-time", nullable: true },
                     feedback_requested_at: {
                         type: "string",
