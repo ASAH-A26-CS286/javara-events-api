@@ -6,6 +6,7 @@ import {
     handleListEvents,
     handleUpdateEvent,
 } from "../controllers/event.controller";
+import { requireAdminAuth } from "../middlewares/auth.middleware";
 import attendanceRouter from "./attendance.route";
 import registrationRouter from "./registration.route";
 
@@ -13,9 +14,9 @@ const router = Router();
 
 router.get("/", handleListEvents);
 router.get("/:eventId", handleGetEventById);
-router.post("/", handleCreateEvent);
-router.patch("/:eventId", handleUpdateEvent);
-router.delete("/:eventId", handleDeleteEvent);
+router.post("/", requireAdminAuth, handleCreateEvent);
+router.patch("/:eventId", requireAdminAuth, handleUpdateEvent);
+router.delete("/:eventId", requireAdminAuth, handleDeleteEvent);
 
 router.use("/:eventId/registrations", registrationRouter);
 router.use("/:eventId/attendances", attendanceRouter);
