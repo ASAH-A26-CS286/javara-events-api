@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
+import { env } from "../config/env";
 import { EventStatus } from "../constants/enums";
 import { AppError, errors } from "../constants/errors";
 
@@ -23,27 +24,56 @@ function normalizeUserContact(raw: string): string {
     return trimmed.replace(/[\s\-()]/g, "");
 }
 
-function serializeRegistration(reg: {
+function buildTelegramDeepLink(token: string | null): string | null {
+    if (!token || !env.telegramBotUsername) {
+        return null;
+    }
+    return `https://t.me/${env.telegramBotUsername}?start=${token}`;
+}
+
+const registrationTelegramLinkInclude = {
+    telegramLink: {
+        select: { id: true },
+    },
+} as const;
+
+interface RegistrationRecord {
     id: string;
     eventId: string;
     userName: string;
     userContact: string;
     telegramOptIn: boolean;
     telegramLinkToken: string | null;
+    telegramLink?: { id: string } | null;
     remindedAt: Date | null;
     feedbackRequestedAt: Date | null;
     registeredAt: Date;
-}) {
+}
+
+/**
+ * Bentuk pendaftaran untuk endpoint list/detail. Token penautan Telegram sengaja tidak disertakan:
+ * siapa pun yang memegang token bisa menautkan chat Telegram-nya ke pendaftaran ini lewat /start.
+ */
+export function serializeRegistration(reg: RegistrationRecord) {
     return {
         id: reg.id,
         event_id: reg.eventId,
         user_name: reg.userName,
         user_contact: reg.userContact,
         telegram_opt_in: reg.telegramOptIn,
-        telegram_link_token: reg.telegramLinkToken,
+        telegram_linked: Boolean(reg.telegramLink),
         reminded_at: reg.remindedAt,
         feedback_requested_at: reg.feedbackRequestedAt,
         registered_at: reg.registeredAt,
+    };
+}
+
+/** Bentuk respons POST pendaftaran: satu-satunya tempat token & deep link dikirim, yaitu ke pendaftar sendiri. */
+export function serializeCreatedRegistration(reg: RegistrationRecord) {
+    return {
+        ...serializeRegistration(reg),
+        telegram_link_token: reg.telegramLinkToken,
+        telegram_deep_link: buildTelegramDeepLink(reg.telegramLinkToken),
     };
 }
 
@@ -94,7 +124,7 @@ export async function createRegistration(eventId: string, input: CreateRegistrat
             },
         });
 
-        return serializeRegistration(created);
+        return serializeCreatedRegistration(created);
     } catch (err) {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
             throw new AppError(errors.DUPLICATE_REGISTRATION);
@@ -129,6 +159,7 @@ export async function listRegistrationsByEvent(eventId: string, query: ListRegis
 
     const registrations = await prisma.registration.findMany({
         where,
+        include: registrationTelegramLinkInclude,
         orderBy: { registeredAt: "desc" },
     });
 
@@ -141,6 +172,7 @@ export async function getRegistrationById(eventId: string, registrationId: strin
             id: registrationId,
             eventId,
         },
+        include: registrationTelegramLinkInclude,
     });
 
     if (!registration) {
