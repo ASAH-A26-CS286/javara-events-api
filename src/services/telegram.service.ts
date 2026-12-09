@@ -24,8 +24,9 @@ export interface TelegramUpdatePayload {
 
 export function verifyTelegramWebhookSecret(providedSecret: string | undefined): void {
     const expectedSecret = env.telegramWebhookSecret;
+    // Fail-closed: tanpa secret, siapa pun bisa mengirim update palsu (mis. /stop atas nama chat lain).
     if (!expectedSecret) {
-        return;
+        throw new AppError(errors.TELEGRAM_BOT_UNCONFIGURED);
     }
 
     if (!providedSecret) {

@@ -266,13 +266,6 @@ export const openApiSpec: JsonObject = {
                     user_name: { type: "string", example: "Rina Kartika" },
                     user_contact: { type: "string", example: "rina@example.com" },
                     telegram_opt_in: { type: "boolean", example: true },
-                    telegram_link_token: { type: "string", nullable: true },
-                    telegram_deep_link: {
-                        type: "string",
-                        nullable: true,
-                        example:
-                            "https://t.me/javara_events_bot?start=31feca995525e84b519ad3f283b9f1bd",
-                    },
                     telegram_linked: {
                         type: "boolean",
                         example: false,
@@ -287,6 +280,25 @@ export const openApiSpec: JsonObject = {
                     },
                     registered_at: { type: "string", format: "date-time" },
                 },
+            },
+            RegistrationCreated: {
+                description:
+                    "Respons pendaftaran baru. Token & deep link Telegram hanya dikirim di sini (ke pendaftar sendiri), tidak di endpoint list/detail.",
+                allOf: [
+                    { $ref: "#/components/schemas/Registration" },
+                    {
+                        type: "object",
+                        properties: {
+                            telegram_link_token: { type: "string", nullable: true },
+                            telegram_deep_link: {
+                                type: "string",
+                                nullable: true,
+                                example:
+                                    "https://t.me/javara_events_bot?start=31feca995525e84b519ad3f283b9f1bd",
+                            },
+                        },
+                    },
+                ],
             },
             CreateRegistrationRequest: {
                 type: "object",
@@ -600,7 +612,7 @@ export const openApiSpec: JsonObject = {
                 },
                 responses: {
                     201: successResponse("Pendaftaran peserta berhasil", {
-                        $ref: "#/components/schemas/Registration",
+                        $ref: "#/components/schemas/RegistrationCreated",
                     }),
                     400: errorResponse("Event belum berstatus 'published'"),
                     404: errorResponse("Event tidak ditemukan"),
@@ -805,6 +817,9 @@ export const openApiSpec: JsonObject = {
                     }),
                     401: errorResponse("Secret token webhook Telegram tidak valid"),
                     422: errorResponse("Payload webhook Telegram tidak valid"),
+                    503: errorResponse(
+                        "TELEGRAM_WEBHOOK_SECRET belum diatur di server, semua update ditolak",
+                    ),
                 },
             },
         },
