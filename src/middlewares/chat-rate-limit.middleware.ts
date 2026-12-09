@@ -3,23 +3,16 @@ import { AppError, errors } from "../constants/errors";
 
 export const CHAT_RATE_LIMIT_WINDOW_MS = 60_000;
 export const CHAT_RATE_LIMIT_MAX_REQUESTS = 10;
-const MAX_TRACKED_BUCKETS = 5_000;
+export const CHAT_RATE_LIMIT_MAX_TRACKED_BUCKETS = 5_000;
 
 export interface ChatRateLimiterOptions {
     windowMs?: number;
     maxRequests?: number;
+    maxTrackedBuckets?: number;
     now?: () => number;
 }
 
 function resolveClientIp(req: Request): string {
-    const forwarded = req.headers["x-forwarded-for"];
-    if (typeof forwarded === "string" && forwarded.trim().length > 0) {
-        const first = forwarded.split(",")[0]?.trim();
-        if (first) {
-            return first;
-        }
-    }
-
     return req.ip || req.socket.remoteAddress || "unknown";
 }
 
@@ -47,17 +40,19 @@ function pruneOldTimestamps(timestamps: number[], cutoff: number): number[] {
 }
 
 /**
- * Rate limiter sliding-window in-memory sesuai api-contract §4.1d:
+ * Rate limiter sliding-window in-memory sesuai API contract:
  * maksimal 10 pesan/menit per IP dan per session_id.
  */
 export function createChatRateLimiter(options: ChatRateLimiterOptions = {}) {
     const windowMs = options.windowMs ?? CHAT_RATE_LIMIT_WINDOW_MS;
     const maxRequests = options.maxRequests ?? CHAT_RATE_LIMIT_MAX_REQUESTS;
+    const maxTrackedBuckets = options.maxTrackedBuckets ?? CHAT_RATE_LIMIT_MAX_TRACKED_BUCKETS;
     const nowFn = options.now ?? (() => Date.now());
     const buckets = new Map<string, number[]>();
 
-    function sweepStaleBuckets(cutoff: number): void {
-        if (buckets.size <= MAX_TRACKED_BUCKETS) {
+    function enforceBucketCap(cutoff: number, requestKeys: string[]): void {
+        const countIncoming = () => requestKeys.filter((key) => !buckets.has(key)).length;
+        if (buckets.size + countIncoming() <= maxTrackedBuckets) {
             return;
         }
 
@@ -69,18 +64,28 @@ export function createChatRateLimiter(options: ChatRateLimiterOptions = {}) {
                 buckets.set(key, active);
             }
         }
+
+        const incoming = countIncoming();
+        for (const key of buckets.keys()) {
+            if (buckets.size + incoming <= maxTrackedBuckets) {
+                break;
+            }
+            if (!requestKeys.includes(key)) {
+                buckets.delete(key);
+            }
+        }
     }
 
     return function chatRateLimitMiddleware(req: Request, res: Response, next: NextFunction): void {
         const now = nowFn();
         const cutoff = now - windowMs;
-        sweepStaleBuckets(cutoff);
 
         const keys = [`ip:${resolveClientIp(req)}`];
         const sessionId = resolveSessionId(req);
         if (sessionId) {
             keys.push(`session:${sessionId}`);
         }
+        enforceBucketCap(cutoff, keys);
 
         const activeByKey = new Map<string, number[]>();
         let retryAfterMs = 0;
@@ -107,6 +112,7 @@ export function createChatRateLimiter(options: ChatRateLimiterOptions = {}) {
         let minRemaining = maxRequests;
         for (const [key, active] of activeByKey) {
             const updated = [...active, now];
+            buckets.delete(key);
             buckets.set(key, updated);
             minRemaining = Math.min(minRemaining, Math.max(0, maxRequests - updated.length));
         }

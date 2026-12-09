@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Request, Response } from "express";
@@ -17,11 +18,15 @@ import { webChatSchema } from "../src/validators/chat.validator";
 const SAMPLE_UUID = "3f2b8c1e-7a4d-4e2b-9c11-5d0e6f7a8b9c";
 const SAMPLE_UUID_2 = "9c115d0e-6f7a-4b9c-8e2b-3f2b8c1e7a4d";
 
-function createMockReqRes(ip: string, body: Record<string, unknown>) {
+function createMockReqRes(
+    ip: string,
+    body: Record<string, unknown>,
+    requestHeaders: Record<string, string> = {},
+) {
     const headers: Record<string, string> = {};
     const req = {
         ip,
-        headers: {},
+        headers: requestHeaders,
         socket: { remoteAddress: ip },
         body,
     } as unknown as Request;
@@ -114,6 +119,67 @@ void describe("createChatRateLimiter middleware", async () => {
         const afterReset = invoke("203.0.113.10", SAMPLE_UUID);
         assert.equal(afterReset.err, undefined);
         assert.equal(afterReset.headers["X-RateLimit-Remaining"], "9");
+    });
+
+    await it("ignores client-supplied X-Forwarded-For and keys the IP limit on req.ip", () => {
+        const limiter = createChatRateLimiter({ windowMs: 60_000, maxRequests: 10 });
+
+        const invoke = (spoofedIp: string, sessionId: string) => {
+            const { req, res } = createMockReqRes(
+                "198.51.100.7",
+                { session_id: sessionId },
+                { "x-forwarded-for": `${spoofedIp}, 198.51.100.7` },
+            );
+            let capturedErr: unknown;
+            limiter(req, res, (err?: unknown) => {
+                capturedErr = err;
+            });
+            return capturedErr;
+        };
+
+        // Rotating both the spoofed X-Forwarded-For value and session_id must not bypass the IP limit.
+        for (let i = 0; i < 10; i += 1) {
+            assert.equal(invoke(`10.0.0.${i}`, crypto.randomUUID()), undefined);
+        }
+
+        const blocked = invoke("10.0.0.250", crypto.randomUUID());
+        assert.ok(blocked instanceof AppError);
+        assert.equal(blocked.code, ErrorCode.RATE_LIMIT_EXCEEDED);
+    });
+
+    await it("caps tracked buckets by evicting least recently used keys, never the current client's", () => {
+        const limiter = createChatRateLimiter({
+            windowMs: 60_000,
+            maxRequests: 2,
+            maxTrackedBuckets: 3,
+        });
+
+        const invoke = (ip: string, body: Record<string, unknown> = {}) => {
+            const { req, res } = createMockReqRes(ip, body);
+            let capturedErr: unknown;
+            limiter(req, res, (err?: unknown) => {
+                capturedErr = err;
+            });
+            return capturedErr;
+        };
+
+        // Fill the map to its cap with three active IP buckets: [B, C, D].
+        assert.equal(invoke("203.0.113.2"), undefined);
+        assert.equal(invoke("203.0.113.3"), undefined);
+        assert.equal(invoke("203.0.113.4"), undefined);
+
+        // B adds a new session key while the map is full: C (least recently used) is evicted, B is kept.
+        assert.equal(invoke("203.0.113.2", { session_id: SAMPLE_UUID }), undefined);
+
+        // B's count survived the eviction (2 of 2 used), so B is now blocked.
+        const blockedB = invoke("203.0.113.2");
+        assert.ok(blockedB instanceof AppError);
+        assert.equal(blockedB.code, ErrorCode.RATE_LIMIT_EXCEEDED);
+
+        // C was evicted, so its earlier request no longer counts: proof the map stayed bounded.
+        assert.equal(invoke("203.0.113.3"), undefined);
+        assert.equal(invoke("203.0.113.3"), undefined);
+        assert.ok(invoke("203.0.113.3") instanceof AppError);
     });
 });
 
