@@ -33,7 +33,19 @@ export interface UpdateEventInput {
     status?: EventStatus;
 }
 
-export function serializeEvent(event: Event) {
+export type EventWithRegistrationCount = Event & {
+    _count?: {
+        registrations: number;
+    };
+};
+
+const eventRegistrationCountInclude = {
+    _count: {
+        select: { registrations: true },
+    },
+} as const;
+
+export function serializeEvent(event: EventWithRegistrationCount) {
     return {
         id: event.id,
         title: event.title,
@@ -44,6 +56,7 @@ export function serializeEvent(event: Event) {
         location_name: event.locationName,
         collaborator: event.collaborator,
         target_participants: event.targetParticipants,
+        registrations_count: event._count?.registrations ?? 0,
         status: event.status,
         is_synthetic: event.isSynthetic,
         created_at: event.createdAt.toISOString(),
@@ -69,6 +82,7 @@ export async function listEvents(filter: ListEventsFilter) {
 
     const events = await prisma.event.findMany({
         where,
+        include: eventRegistrationCountInclude,
         orderBy: { scheduledAt: "asc" },
     });
 
@@ -78,6 +92,7 @@ export async function listEvents(filter: ListEventsFilter) {
 export async function getEventById(eventId: string) {
     const event = await prisma.event.findUnique({
         where: { id: eventId },
+        include: eventRegistrationCountInclude,
     });
 
     if (!event) {
@@ -145,6 +160,7 @@ export async function updateEvent(eventId: string, input: UpdateEventInput) {
     const updated = await prisma.event.update({
         where: { id: eventId },
         data,
+        include: eventRegistrationCountInclude,
     });
 
     return serializeEvent(updated);
@@ -153,11 +169,7 @@ export async function updateEvent(eventId: string, input: UpdateEventInput) {
 export async function deleteEvent(eventId: string) {
     const event = await prisma.event.findUnique({
         where: { id: eventId },
-        include: {
-            _count: {
-                select: { registrations: true },
-            },
-        },
+        include: eventRegistrationCountInclude,
     });
 
     if (!event) {

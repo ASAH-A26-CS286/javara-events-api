@@ -203,6 +203,12 @@ export const openApiSpec: JsonObject = {
                         example: "Komunitas Pangan Lokal",
                     },
                     target_participants: { type: "integer", example: 30 },
+                    registrations_count: {
+                        type: "integer",
+                        minimum: 0,
+                        example: 12,
+                        description: "Jumlah peserta yang sudah terdaftar pada event ini",
+                    },
                     status: { type: "string", enum: [...EVENT_STATUSES] },
                     is_synthetic: { type: "boolean", example: false },
                     created_at: { type: "string", format: "date-time" },
