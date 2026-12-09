@@ -136,6 +136,23 @@ export const errors = {
         message: "Konfigurasi JWT_SECRET belum diatur pada lingkungan produksi",
     },
 
+    // Internal API Key
+    INTERNAL_API_KEY_NOT_CONFIGURED: {
+        code: ErrorCode.AI_SERVICE_UNAVAILABLE,
+        status: 503,
+        message: "Konfigurasi AI_INTERNAL_API_KEY belum diatur pada server",
+    },
+    INTERNAL_API_KEY_MISSING: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "API key internal wajib disertakan pada header x-api-key",
+    },
+    INVALID_INTERNAL_API_KEY: {
+        code: ErrorCode.FORBIDDEN,
+        status: 403,
+        message: "API key internal tidak valid",
+    },
+
     // AI Service
     AI_SERVICE_URL_MISSING: {
         code: ErrorCode.AI_SERVICE_UNAVAILABLE,
