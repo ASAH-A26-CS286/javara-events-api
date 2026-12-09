@@ -18,6 +18,8 @@ export const env = {
     telegramBotToken: (process.env.TELEGRAM_BOT_TOKEN || "").trim(),
     telegramBotUsername: (process.env.TELEGRAM_BOT_USERNAME || "").trim().replace(/^@/, ""),
     telegramWebhookSecret: (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim(),
+    telegramAdminGroupChatId: (process.env.TELEGRAM_ADMIN_GROUP_CHAT_ID || "").trim(),
+    internalJobKey: (process.env.INTERNAL_JOB_KEY || "").trim(),
     webBaseUrl: (process.env.WEB_BASE_URL || "https://asah-a26-cs286.web.app")
         .trim()
         .replace(/\/+$/, ""),

@@ -184,6 +184,23 @@ export const errors = {
         status: 503,
         message: "Konfigurasi Telegram bot belum lengkap",
     },
+
+    // Internal Scheduler Jobs
+    INTERNAL_JOB_KEY_NOT_CONFIGURED: {
+        code: ErrorCode.AI_SERVICE_UNAVAILABLE,
+        status: 503,
+        message: "Konfigurasi INTERNAL_JOB_KEY belum diatur pada server",
+    },
+    INTERNAL_JOB_KEY_MISSING: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "Kunci job internal wajib disertakan pada header X-Internal-Job-Key",
+    },
+    INVALID_INTERNAL_JOB_KEY: {
+        code: ErrorCode.UNAUTHORIZED,
+        status: 401,
+        message: "Kunci job internal pada header X-Internal-Job-Key tidak valid",
+    },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorKey = keyof typeof errors;

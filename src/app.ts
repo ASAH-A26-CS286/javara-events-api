@@ -6,6 +6,7 @@ import docsRouter from "./routes/docs.route";
 import healthRouter from "./routes/health.route";
 import eventRouter from "./routes/event.route";
 import chatRouter from "./routes/chat.route";
+import internalJobsRouter from "./routes/internal-jobs.route";
 import telegramRouter from "./routes/telegram.route";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
 
@@ -23,6 +24,7 @@ export function createApp() {
     app.use("/api/v1/events", eventRouter);
     app.use("/api/v1/chat", chatRouter);
     app.use("/api/v1/telegram", telegramRouter);
+    app.use("/api/v1/internal/jobs", internalJobsRouter);
 
     app.use(notFoundHandler);
     app.use(errorHandler);
