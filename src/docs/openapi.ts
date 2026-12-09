@@ -747,6 +747,9 @@ export const openApiSpec: JsonObject = {
                     }),
                     401: errorResponse("Autentikasi admin diperlukan"),
                     422: errorResponse("Data permintaan caption tidak valid"),
+                    429: errorResponse(
+                        "Terlalu banyak permintaan generate (maks. 10 per menit per akun admin)",
+                    ),
                     502: errorResponse("AI service mengembalikan error"),
                     503: errorResponse("AI service tidak dapat dihubungi"),
                     504: errorResponse("Permintaan ke AI service timeout"),
@@ -772,6 +775,9 @@ export const openApiSpec: JsonObject = {
                     }),
                     401: errorResponse("Autentikasi admin diperlukan"),
                     422: errorResponse("Data permintaan gambar tidak valid"),
+                    429: errorResponse(
+                        "Terlalu banyak permintaan generate (maks. 10 per menit per akun admin)",
+                    ),
                     502: errorResponse("AI service mengembalikan error"),
                     503: errorResponse("AI service tidak dapat dihubungi"),
                     504: errorResponse("Permintaan ke AI service timeout"),
