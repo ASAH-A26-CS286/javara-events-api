@@ -1,5 +1,5 @@
 import type { JsonObject } from "swagger-ui-express";
-import { EVENT_STATUSES, LOCATION_TYPES } from "../constants/enums";
+import { EVENT_STATUSES, LOCATION_TYPES, SENTIMENTS, SENTIMENT_FILTERS } from "../constants/enums";
 import { ErrorCode } from "../constants/errors";
 
 const ERROR_CODES = Object.values(ErrorCode);
@@ -64,6 +64,11 @@ export const openApiSpec: JsonObject = {
         {
             name: "Telegram",
             description: "Webhook bot Telegram untuk penautan akun (/start) dan opt-out (/stop)",
+        },
+        {
+            name: "Dashboard & Feedbacks",
+            description:
+                "Agregasi metrik performa event dan daftar sentimen feedback peserta untuk admin (WBS 4.6.1–4.6.2)",
         },
     ],
     components: {
@@ -488,6 +493,269 @@ export const openApiSpec: JsonObject = {
                         ],
                         example: "rag",
                     },
+                },
+            },
+            DashboardFiltersApplied: {
+                type: "object",
+                required: ["location_type", "start_date", "end_date", "theme", "collaborator"],
+                properties: {
+                    location_type: {
+                        type: "string",
+                        enum: ["all", ...LOCATION_TYPES],
+                        example: "all",
+                    },
+                    start_date: {
+                        type: "string",
+                        format: "date",
+                        nullable: true,
+                        example: "2026-01-01",
+                    },
+                    end_date: {
+                        type: "string",
+                        format: "date",
+                        nullable: true,
+                        example: "2026-12-31",
+                    },
+                    theme: { type: "string", nullable: true, example: "workshop_tasting" },
+                    collaborator: {
+                        type: "string",
+                        nullable: true,
+                        description: "Nama kolaborator mitra, 'none' untuk mandiri, atau null",
+                        example: null,
+                    },
+                },
+            },
+            DashboardKpi: {
+                type: "object",
+                required: [
+                    "total_events",
+                    "total_target",
+                    "total_registrations",
+                    "total_attendances",
+                    "fill_rate",
+                    "attendance_rate",
+                    "achievement_rate",
+                    "no_show_rate",
+                    "total_feedbacks",
+                    "unclassified_feedbacks",
+                    "positive_feedback_rate",
+                ],
+                properties: {
+                    total_events: { type: "integer", example: 300 },
+                    total_target: { type: "integer", example: 9000 },
+                    total_registrations: { type: "integer", example: 7650 },
+                    total_attendances: { type: "integer", example: 6502 },
+                    fill_rate: { type: "number", nullable: true, example: 0.85 },
+                    attendance_rate: { type: "number", nullable: true, example: 0.8499 },
+                    achievement_rate: { type: "number", nullable: true, example: 0.7224 },
+                    no_show_rate: { type: "number", nullable: true, example: 0.1501 },
+                    total_feedbacks: { type: "integer", example: 1240 },
+                    unclassified_feedbacks: { type: "integer", example: 0 },
+                    positive_feedback_rate: { type: "number", nullable: true, example: 0.82 },
+                },
+            },
+            DashboardLocationComparisonItem: {
+                type: "object",
+                required: [
+                    "location_type",
+                    "total_events",
+                    "fill_rate",
+                    "attendance_rate",
+                    "achievement_rate",
+                    "positive_feedback_rate",
+                ],
+                properties: {
+                    location_type: {
+                        type: "string",
+                        enum: LOCATION_TYPES,
+                        example: "javara_store_kemang",
+                    },
+                    total_events: { type: "integer", example: 180 },
+                    fill_rate: { type: "number", nullable: true, example: 0.88 },
+                    attendance_rate: { type: "number", nullable: true, example: 0.87 },
+                    achievement_rate: { type: "number", nullable: true, example: 0.7656 },
+                    positive_feedback_rate: { type: "number", nullable: true, example: 0.85 },
+                },
+            },
+            DashboardTrendItem: {
+                type: "object",
+                required: [
+                    "period",
+                    "total_events",
+                    "total_target",
+                    "total_registrations",
+                    "total_attendances",
+                    "fill_rate",
+                    "attendance_rate",
+                    "achievement_rate",
+                    "positive_feedback_rate",
+                ],
+                properties: {
+                    period: { type: "string", example: "2026-10" },
+                    total_events: { type: "integer", example: 25 },
+                    total_target: { type: "integer", example: 750 },
+                    total_registrations: { type: "integer", example: 640 },
+                    total_attendances: { type: "integer", example: 550 },
+                    fill_rate: { type: "number", nullable: true, example: 0.8533 },
+                    attendance_rate: { type: "number", nullable: true, example: 0.8594 },
+                    achievement_rate: { type: "number", nullable: true, example: 0.7333 },
+                    positive_feedback_rate: { type: "number", nullable: true, example: 0.84 },
+                },
+            },
+            DashboardEventMetricsItem: {
+                type: "object",
+                required: [
+                    "id",
+                    "title",
+                    "theme",
+                    "location_type",
+                    "collaborator",
+                    "status",
+                    "scheduled_at",
+                    "target_participants",
+                    "total_registrations",
+                    "total_attendances",
+                    "fill_rate",
+                    "attendance_rate",
+                    "achievement_rate",
+                    "positive_feedback_rate",
+                ],
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    title: { type: "string", example: "Workshop Fermentasi Pangan Nusantara" },
+                    theme: { type: "string", example: "workshop_tasting" },
+                    location_type: {
+                        type: "string",
+                        enum: LOCATION_TYPES,
+                        example: "javara_store_kemang",
+                    },
+                    collaborator: { type: "string", nullable: true, example: "Kopi Tuku" },
+                    status: {
+                        type: "string",
+                        enum: EVENT_STATUSES,
+                        example: "completed",
+                    },
+                    scheduled_at: {
+                        type: "string",
+                        format: "date-time",
+                        example: "2026-12-05T03:00:00.000Z",
+                    },
+                    target_participants: { type: "integer", example: 30 },
+                    total_registrations: { type: "integer", example: 28 },
+                    total_attendances: { type: "integer", example: 25 },
+                    fill_rate: { type: "number", nullable: true, example: 0.9333 },
+                    attendance_rate: { type: "number", nullable: true, example: 0.8929 },
+                    achievement_rate: { type: "number", nullable: true, example: 0.8333 },
+                    positive_feedback_rate: { type: "number", nullable: true, example: 0.9 },
+                },
+            },
+            DashboardSummaryData: {
+                type: "object",
+                required: [
+                    "is_synthetic_data",
+                    "data_label",
+                    "filters_applied",
+                    "kpi",
+                    "location_comparison",
+                    "trends",
+                    "events",
+                ],
+                properties: {
+                    is_synthetic_data: { type: "boolean", example: true },
+                    data_label: { type: "string", example: "Data synthetic" },
+                    filters_applied: { $ref: "#/components/schemas/DashboardFiltersApplied" },
+                    kpi: { $ref: "#/components/schemas/DashboardKpi" },
+                    location_comparison: {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/DashboardLocationComparisonItem" },
+                    },
+                    trends: {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/DashboardTrendItem" },
+                    },
+                    events: {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/DashboardEventMetricsItem" },
+                    },
+                },
+            },
+            FeedbackSummary: {
+                type: "object",
+                required: [
+                    "total",
+                    "positive",
+                    "negative",
+                    "unclassified",
+                    "positive_feedback_rate",
+                ],
+                properties: {
+                    total: { type: "integer", example: 40 },
+                    positive: { type: "integer", example: 34 },
+                    negative: { type: "integer", example: 6 },
+                    unclassified: { type: "integer", example: 0 },
+                    positive_feedback_rate: { type: "number", nullable: true, example: 0.85 },
+                },
+            },
+            FeedbackItem: {
+                type: "object",
+                required: [
+                    "id",
+                    "event_id",
+                    "event_title",
+                    "text",
+                    "sentiment",
+                    "confidence",
+                    "created_at",
+                ],
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    event_id: { type: "string", format: "uuid" },
+                    event_title: {
+                        type: "string",
+                        example: "Workshop Fermentasi Pangan Nusantara",
+                    },
+                    text: {
+                        type: "string",
+                        example: "Ruangan agak panas dan mulai sedikit terlambat dari jadwal.",
+                    },
+                    sentiment: {
+                        type: "string",
+                        enum: SENTIMENTS,
+                        nullable: true,
+                        example: "negative",
+                    },
+                    confidence: { type: "number", nullable: true, example: 0.88 },
+                    created_at: {
+                        type: "string",
+                        format: "date-time",
+                        example: "2026-12-06T04:15:00.000Z",
+                    },
+                },
+            },
+            PaginationMeta: {
+                type: "object",
+                required: ["page", "limit", "total_items", "total_pages"],
+                properties: {
+                    page: { type: "integer", example: 1 },
+                    limit: { type: "integer", example: 20 },
+                    total_items: { type: "integer", example: 40 },
+                    total_pages: { type: "integer", example: 2 },
+                },
+            },
+            FeedbackListData: {
+                type: "object",
+                required: ["classification_label", "summary", "items", "pagination"],
+                properties: {
+                    classification_label: {
+                        type: "string",
+                        example: "Hasil klasifikasi model AI",
+                    },
+                    summary: { $ref: "#/components/schemas/FeedbackSummary" },
+                    items: {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/FeedbackItem" },
+                    },
+                    pagination: { $ref: "#/components/schemas/PaginationMeta" },
                 },
             },
         },
@@ -931,6 +1199,145 @@ export const openApiSpec: JsonObject = {
                     503: errorResponse(
                         "TELEGRAM_WEBHOOK_SECRET belum diatur di server, semua update ditolak",
                     ),
+                },
+            },
+        },
+        "/dashboard/summary": {
+            get: {
+                tags: ["Dashboard & Feedbacks"],
+                summary:
+                    "[Admin] Ringkasan KPI, perbandingan lokasi, tren bulanan, & performa event",
+                description:
+                    "Mengagregasi event aktif (mengecualikan status `draft` dan `cancelled`) dengan filter opsional lokasi, rentang tanggal WIB, tema, dan kolaborator (`collaborator=none` untuk event mandiri). Feedback `unclassified` (`sentiment = null`) dikecualikan dari penyebut `positive_feedback_rate`.",
+                security: adminSecurity,
+                parameters: [
+                    {
+                        name: "location_type",
+                        in: "query",
+                        required: false,
+                        schema: {
+                            type: "string",
+                            enum: ["all", ...LOCATION_TYPES],
+                            default: "all",
+                        },
+                    },
+                    {
+                        name: "start_date",
+                        in: "query",
+                        required: false,
+                        description: "Tanggal mulai inklusif dalam WIB (YYYY-MM-DD)",
+                        schema: { type: "string", format: "date", example: "2026-01-01" },
+                    },
+                    {
+                        name: "end_date",
+                        in: "query",
+                        required: false,
+                        description: "Tanggal akhir inklusif dalam WIB (YYYY-MM-DD)",
+                        schema: { type: "string", format: "date", example: "2026-12-31" },
+                    },
+                    {
+                        name: "theme",
+                        in: "query",
+                        required: false,
+                        description: "Filter tema event (pencocokan sebagian, case-insensitive)",
+                        schema: { type: "string", minLength: 1, maxLength: 120 },
+                    },
+                    {
+                        name: "collaborator",
+                        in: "query",
+                        required: false,
+                        description:
+                            "Filter kolaborator mitra (case-insensitive) atau `none` untuk event mandiri tanpa kolaborator",
+                        schema: { type: "string", minLength: 1, maxLength: 200 },
+                    },
+                ],
+                responses: {
+                    200: successResponse("Ringkasan performa event berhasil diambil", {
+                        $ref: "#/components/schemas/DashboardSummaryData",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    422: errorResponse("Parameter query filter dashboard tidak valid"),
+                },
+            },
+        },
+        "/feedbacks": {
+            get: {
+                tags: ["Dashboard & Feedbacks"],
+                summary: "[Admin] Daftar feedback peserta & ringkasan sentimen",
+                description:
+                    "Mengembalikan ringkasan sentimen (`positive`, `negative`, `unclassified`, `positive_feedback_rate`) beserta daftar ulasan berpaginasi.",
+                security: adminSecurity,
+                parameters: [
+                    {
+                        name: "event_id",
+                        in: "query",
+                        required: false,
+                        description: "Filter feedback berdasarkan ID event",
+                        schema: { type: "string", minLength: 1, maxLength: 100 },
+                    },
+                    {
+                        name: "sentiment",
+                        in: "query",
+                        required: false,
+                        description:
+                            "Filter label sentimen (`positive`, `negative`, atau `unclassified` untuk feedback dengan `sentiment = null`)",
+                        schema: { type: "string", enum: SENTIMENT_FILTERS },
+                    },
+                    {
+                        name: "limit",
+                        in: "query",
+                        required: false,
+                        schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+                    },
+                    {
+                        name: "page",
+                        in: "query",
+                        required: false,
+                        schema: { type: "integer", minimum: 1, maximum: 10000, default: 1 },
+                    },
+                ],
+                responses: {
+                    200: successResponse("Daftar feedback berhasil diambil", {
+                        $ref: "#/components/schemas/FeedbackListData",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    422: errorResponse("Parameter query feedback tidak valid"),
+                },
+            },
+        },
+        "/events/{eventId}/feedbacks": {
+            get: {
+                tags: ["Dashboard & Feedbacks"],
+                summary: "[Admin] Daftar feedback peserta & ringkasan sentimen untuk satu event",
+                security: adminSecurity,
+                parameters: [
+                    { $ref: "#/components/parameters/EventIdParam" },
+                    {
+                        name: "sentiment",
+                        in: "query",
+                        required: false,
+                        schema: { type: "string", enum: SENTIMENT_FILTERS },
+                    },
+                    {
+                        name: "limit",
+                        in: "query",
+                        required: false,
+                        schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+                    },
+                    {
+                        name: "page",
+                        in: "query",
+                        required: false,
+                        schema: { type: "integer", minimum: 1, maximum: 10000, default: 1 },
+                    },
+                ],
+                responses: {
+                    200: successResponse("Daftar feedback berhasil diambil", {
+                        $ref: "#/components/schemas/FeedbackListData",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Event tidak ditemukan"),
+                    422: errorResponse("Parameter path atau query feedback tidak valid"),
                 },
             },
         },

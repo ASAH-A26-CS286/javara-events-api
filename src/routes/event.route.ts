@@ -8,6 +8,7 @@ import {
 } from "../controllers/event.controller";
 import { requireAdminAuth } from "../middlewares/auth.middleware";
 import attendanceRouter from "./attendance.route";
+import { eventFeedbackRouter } from "./feedback.route";
 import registrationRouter from "./registration.route";
 
 const router = Router();
@@ -20,5 +21,6 @@ router.delete("/:eventId", requireAdminAuth, handleDeleteEvent);
 
 router.use("/:eventId/registrations", registrationRouter);
 router.use("/:eventId/attendances", attendanceRouter);
+router.use("/:eventId/feedbacks", eventFeedbackRouter);
 
 export default router;
