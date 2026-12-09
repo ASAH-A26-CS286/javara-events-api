@@ -15,4 +15,7 @@ export const env = {
     aiInternalApiKey: process.env.AI_INTERNAL_API_KEY || "",
     jwtSecret,
     gcsBucket: (process.env.GCS_BUCKET || "").trim(),
+    telegramBotToken: (process.env.TELEGRAM_BOT_TOKEN || "").trim(),
+    telegramBotUsername: (process.env.TELEGRAM_BOT_USERNAME || "").trim().replace(/^@/, ""),
+    telegramWebhookSecret: (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim(),
 };
