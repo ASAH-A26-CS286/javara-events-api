@@ -152,7 +152,6 @@ export const errors = {
         status: 403,
         message: "API key internal tidak valid",
     },
-
     // AI Service
     AI_SERVICE_URL_MISSING: {
         code: ErrorCode.AI_SERVICE_UNAVAILABLE,
@@ -174,7 +173,6 @@ export const errors = {
         status: 502,
         message: "AI service gagal memproses permintaan",
     },
-
     // Telegram
     INVALID_WEBHOOK_SECRET: {
         code: ErrorCode.UNAUTHORIZED,
