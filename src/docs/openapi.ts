@@ -207,6 +207,12 @@ export const openApiSpec: JsonObject = {
                         example: "Komunitas Pangan Lokal",
                     },
                     target_participants: { type: "integer", example: 30 },
+                    registrations_count: {
+                        type: "integer",
+                        minimum: 0,
+                        example: 12,
+                        description: "Jumlah peserta yang sudah terdaftar pada event ini",
+                    },
                     status: { type: "string", enum: [...EVENT_STATUSES] },
                     is_synthetic: { type: "boolean", example: false },
                     created_at: { type: "string", format: "date-time" },
@@ -345,7 +351,13 @@ export const openApiSpec: JsonObject = {
                 properties: {
                     registration_id: { type: "string", minLength: 1, maxLength: 100 },
                     is_attended: { type: "boolean", default: true },
-                    marked_by: { type: "string", maxLength: 100, nullable: true },
+                    marked_by: {
+                        type: "string",
+                        maxLength: 100,
+                        nullable: true,
+                        description:
+                            "Opsional. Jika tidak diisi, otomatis memakai nama admin yang sedang login.",
+                    },
                 },
             },
             UpdateAttendanceRequest: {
@@ -353,7 +365,13 @@ export const openApiSpec: JsonObject = {
                 required: ["is_attended"],
                 properties: {
                     is_attended: { type: "boolean", example: true },
-                    marked_by: { type: "string", maxLength: 100, nullable: true },
+                    marked_by: {
+                        type: "string",
+                        maxLength: 100,
+                        nullable: true,
+                        description:
+                            "Opsional. Jika tidak diisi, otomatis memakai nama admin yang sedang login.",
+                    },
                 },
             },
             GenerateCaptionRequest: {
@@ -451,6 +469,9 @@ export const openApiSpec: JsonObject = {
                     }),
                     401: errorResponse("Email atau password admin tidak valid"),
                     422: errorResponse("Validasi input gagal"),
+                    429: errorResponse(
+                        "Terlalu banyak percobaan login dalam 15 menit terakhir (maks. 10 percobaan per IP)",
+                    ),
                 },
             },
         },
@@ -754,6 +775,9 @@ export const openApiSpec: JsonObject = {
                     }),
                     401: errorResponse("Autentikasi admin diperlukan"),
                     422: errorResponse("Data permintaan caption tidak valid"),
+                    429: errorResponse(
+                        "Terlalu banyak permintaan generate (maks. 10 per menit per akun admin)",
+                    ),
                     502: errorResponse("AI service mengembalikan error"),
                     503: errorResponse("AI service tidak dapat dihubungi"),
                     504: errorResponse("Permintaan ke AI service timeout"),
@@ -779,6 +803,9 @@ export const openApiSpec: JsonObject = {
                     }),
                     401: errorResponse("Autentikasi admin diperlukan"),
                     422: errorResponse("Data permintaan gambar tidak valid"),
+                    429: errorResponse(
+                        "Terlalu banyak permintaan generate (maks. 10 per menit per akun admin)",
+                    ),
                     502: errorResponse("AI service mengembalikan error"),
                     503: errorResponse("AI service tidak dapat dihubungi"),
                     504: errorResponse("Permintaan ke AI service timeout"),
