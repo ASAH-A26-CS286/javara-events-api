@@ -15,6 +15,7 @@
     "check": "npm run format:check && npm run lint && npm run typecheck",
     "prepare": "husky || true",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:admin": "tsx prisma/seed-admin.ts",
     "db:migrate:deploy": "prisma migrate deploy"
   },
   "repository": {
