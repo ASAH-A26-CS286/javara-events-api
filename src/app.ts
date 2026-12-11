@@ -8,6 +8,7 @@ import feedbackRouter from "./routes/feedback.route";
 import healthRouter from "./routes/health.route";
 import eventRouter from "./routes/event.route";
 import chatRouter from "./routes/chat.route";
+import promoDraftRouter from "./routes/promo-draft.route";
 import telegramRouter from "./routes/telegram.route";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
 
@@ -25,6 +26,7 @@ export function createApp() {
     app.use("/api/v1/feedbacks", feedbackRouter);
     app.use("/api/v1/health", healthRouter);
     app.use("/api/v1/events", eventRouter);
+    app.use("/api/v1/promo-drafts", promoDraftRouter);
     app.use("/api/v1/chat", chatRouter);
     app.use("/api/v1/telegram", telegramRouter);
 
