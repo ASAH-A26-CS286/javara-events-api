@@ -75,7 +75,13 @@ export const openApiSpec: JsonObject = {
         },
         {
             name: "Telegram",
-            description: "Webhook bot Telegram untuk penautan akun (/start) dan opt-out (/stop)",
+            description:
+                "Webhook bot Telegram untuk /start, /stop, balasan feedback H+1, dan penerusan pesan ke chatbot Tanya Javara (WBS 4.7.2, 4.7.5–4.7.6, 4.7.9)",
+        },
+        {
+            name: "Internal Jobs",
+            description:
+                "Endpoint internal terjadwal (Cloud Scheduler) untuk pengingat H-1 dan permintaan feedback H+1 (WBS 4.7.7–4.7.8)",
         },
         {
             name: "Dashboard & Feedbacks",
@@ -91,6 +97,12 @@ export const openApiSpec: JsonObject = {
                 bearerFormat: "JWT",
                 description:
                     "Masukkan access_token hasil login admin (POST /api/v1/auth/login) tanpa awalan 'Bearer '.",
+            },
+            InternalJobKey: {
+                type: "apiKey",
+                in: "header",
+                name: "X-Internal-Job-Key",
+                description: "Kunci rahasia Cloud Scheduler untuk menjalankan job internal harian.",
             },
         },
         parameters: {
@@ -635,6 +647,33 @@ export const openApiSpec: JsonObject = {
                             "clarification",
                         ],
                         example: "rag",
+                    },
+                },
+            },
+            TelegramJobErrorItem: {
+                type: "object",
+                required: ["registration_id", "chat_id", "blocked", "reason"],
+                properties: {
+                    registration_id: { type: "string", format: "uuid" },
+                    chat_id: { type: "string", example: "123456789" },
+                    blocked: { type: "boolean", example: true },
+                    reason: {
+                        type: "string",
+                        example: "Forbidden: bot was blocked by the user",
+                    },
+                },
+            },
+            TelegramJobSummary: {
+                type: "object",
+                required: ["target_date_wib", "total_eligible", "sent", "failed", "errors"],
+                properties: {
+                    target_date_wib: { type: "string", format: "date", example: "2026-12-10" },
+                    total_eligible: { type: "integer", example: 15 },
+                    sent: { type: "integer", example: 14 },
+                    failed: { type: "integer", example: 1 },
+                    errors: {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/TelegramJobErrorItem" },
                     },
                 },
             },
@@ -1395,6 +1434,38 @@ export const openApiSpec: JsonObject = {
                     503: errorResponse(
                         "TELEGRAM_WEBHOOK_SECRET belum diatur di server, semua update ditolak",
                     ),
+                },
+            },
+        },
+        "/internal/jobs/reminder-h1": {
+            post: {
+                tags: ["Internal Jobs"],
+                summary: "[Internal Job] Kirim pengingat Telegram H-1 untuk event besok (WIB)",
+                description:
+                    "Dipicu harian oleh Cloud Scheduler dengan header `X-Internal-Job-Key`. Idempoten (mengisi `reminded_at` setelah berhasil kirim) dan tetap melanjutkan batch bila ada akun yang memblokir bot.",
+                security: [{ InternalJobKey: [] }],
+                responses: {
+                    200: successResponse("Job pengingat H-1 selesai dijalankan", {
+                        $ref: "#/components/schemas/TelegramJobSummary",
+                    }),
+                    401: errorResponse("Header X-Internal-Job-Key kosong atau tidak valid"),
+                    503: errorResponse("INTERNAL_JOB_KEY belum diatur di server"),
+                },
+            },
+        },
+        "/internal/jobs/feedback-h1": {
+            post: {
+                tags: ["Internal Jobs"],
+                summary: "[Internal Job] Kirim permintaan feedback H+1 untuk peserta yang hadir",
+                description:
+                    "Dipicu harian oleh Cloud Scheduler dengan header `X-Internal-Job-Key`. Hanya mengirim ke peserta yang hadir (`is_attended = true`) pada event kemarin (WIB), idempoten, dan membuka jendela balasan feedback 48 jam.",
+                security: [{ InternalJobKey: [] }],
+                responses: {
+                    200: successResponse("Job permintaan feedback H+1 selesai dijalankan", {
+                        $ref: "#/components/schemas/TelegramJobSummary",
+                    }),
+                    401: errorResponse("Header X-Internal-Job-Key kosong atau tidak valid"),
+                    503: errorResponse("INTERNAL_JOB_KEY belum diatur di server"),
                 },
             },
         },
