@@ -13,6 +13,8 @@ export const PROMO_IMAGE_DIMENSIONS: Record<PromoImageRatio, { width: number; he
 };
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PNG_IHDR_TYPE = Buffer.from("IHDR", "ascii");
+const MIN_PNG_IHDR_BYTES = 24;
 
 // Tanpa keyFilename/projectId: kredensial diambil otomatis dari ADC (lokal) atau SA runtime (Cloud Run)
 const storage = new Storage();
@@ -35,6 +37,25 @@ export function buildPromoImagePath(
     return `drafts/${eventId}/${draftId}-${ratioSlug}.png`;
 }
 
+/** Baca dimensi (width, height) dari chunk IHDR PNG. */
+export function parsePngDimensions(data: Buffer): { width: number; height: number } {
+    if (
+        data.byteLength < MIN_PNG_IHDR_BYTES ||
+        !data.subarray(0, PNG_SIGNATURE.byteLength).equals(PNG_SIGNATURE) ||
+        !data.subarray(12, 16).equals(PNG_IHDR_TYPE)
+    ) {
+        throw new Error("Header IHDR PNG tidak valid");
+    }
+
+    const width = data.readUInt32BE(16);
+    const height = data.readUInt32BE(20);
+    if (width === 0 || height === 0) {
+        throw new Error("Dimensi PNG tidak valid");
+    }
+
+    return { width, height };
+}
+
 /** Validasi tipe MIME, signature PNG, dan batas ukuran file (maks 5 MB). */
 export function validatePromoPngBuffer(data: Buffer, contentType: string): void {
     if (contentType !== PROMO_IMAGE_MIME_TYPE) {
@@ -55,6 +76,25 @@ export function validatePromoPngBuffer(data: Buffer, contentType: string): void 
     ) {
         throw new Error("Isi file bukan PNG yang valid");
     }
+}
+
+/** Validasi lengkap PNG (MIME, ukuran maks 5 MB, signature, dan dimensi sesuai rasio kontrak). */
+export function validatePromoPngForRatio(
+    data: Buffer,
+    contentType: string,
+    ratio: PromoImageRatio,
+): { width: number; height: number } {
+    validatePromoPngBuffer(data, contentType);
+    const dimensions = parsePngDimensions(data);
+    const expected = PROMO_IMAGE_DIMENSIONS[ratio];
+
+    if (dimensions.width !== expected.width || dimensions.height !== expected.height) {
+        throw new Error(
+            `Dimensi PNG untuk rasio ${ratio} harus ${expected.width}x${expected.height}, diterima ${dimensions.width}x${dimensions.height}`,
+        );
+    }
+
+    return dimensions;
 }
 
 /** Simpan file ke bucket privat dan kembalikan path objek (yang disimpan ke DB). */
