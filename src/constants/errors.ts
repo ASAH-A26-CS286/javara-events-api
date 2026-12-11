@@ -184,6 +184,39 @@ export const errors = {
         status: 503,
         message: "Konfigurasi Telegram bot belum lengkap",
     },
+
+    // Promo Drafts & Storage
+    PROMO_DRAFT_NOT_FOUND: {
+        code: ErrorCode.NOT_FOUND,
+        status: 404,
+        message: "Draft promosi tidak ditemukan",
+    },
+    PROMO_IMAGE_NOT_AVAILABLE: {
+        code: ErrorCode.NOT_FOUND,
+        status: 404,
+        message: "Gambar promosi untuk rasio tersebut belum tersedia atau berstatus gagal",
+    },
+    PROMO_DAILY_LIMIT_EXCEEDED: {
+        code: ErrorCode.GENERATE_LIMIT_EXCEEDED,
+        status: 429,
+        message:
+            "Batas maksimal 10 draft promosi per event per hari (WIB) telah tercapai. Silakan coba lagi besok.",
+    },
+    PROMO_RETRY_LIMIT_EXCEEDED: {
+        code: ErrorCode.GENERATE_LIMIT_EXCEEDED,
+        status: 429,
+        message: "Batas maksimal 3 kali percobaan ulang gambar untuk draft ini telah tercapai.",
+    },
+    PROMO_RETRY_INVALID_RATIO: {
+        code: ErrorCode.VALIDATION_ERROR,
+        status: 422,
+        message: "Hanya rasio gambar berstatus gagal yang dapat diulang.",
+    },
+    STORAGE_UNAVAILABLE: {
+        code: ErrorCode.AI_SERVICE_UNAVAILABLE,
+        status: 503,
+        message: "Layanan penyimpanan gambar sedang tidak tersedia",
+    },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorKey = keyof typeof errors;

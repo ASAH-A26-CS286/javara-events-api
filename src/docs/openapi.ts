@@ -1,5 +1,5 @@
 import type { JsonObject } from "swagger-ui-express";
-import { EVENT_STATUSES, LOCATION_TYPES } from "../constants/enums";
+import { EVENT_STATUSES, IMAGE_RATIOS, IMAGE_STATUSES, LOCATION_TYPES } from "../constants/enums";
 import { ErrorCode } from "../constants/errors";
 
 const ERROR_CODES = Object.values(ErrorCode);
@@ -58,6 +58,11 @@ export const openApiSpec: JsonObject = {
             description: "Penghubung pembuatan caption & gambar promosi ke AI service",
         },
         {
+            name: "Promo Drafts",
+            description:
+                "Pengelolaan riwayat draft promosi AI, upload PNG 4:5 & 9:16 ke GCS, signed URL, dan retry gambar (WBS 4.4.3–4.5.5)",
+        },
+        {
             name: "Chat",
             description: "Kanal chatbot publik Tanya Javara untuk widget web (WBS 4.8.1)",
         },
@@ -89,6 +94,13 @@ export const openApiSpec: JsonObject = {
                 in: "path",
                 required: true,
                 description: "ID unik pendaftaran peserta (UUID)",
+                schema: { type: "string", minLength: 1, maxLength: 100 },
+            },
+            DraftIdParam: {
+                name: "draftId",
+                in: "path",
+                required: true,
+                description: "ID unik draft promosi (UUID)",
                 schema: { type: "string", minLength: 1, maxLength: 100 },
             },
         },
@@ -433,6 +445,130 @@ export const openApiSpec: JsonObject = {
                         type: "object",
                         additionalProperties: true,
                         description: "Payload hasil dari service javara-events-ai",
+                    },
+                },
+            },
+            PromoDraftImage: {
+                type: "object",
+                required: [
+                    "ratio",
+                    "status",
+                    "model_used",
+                    "fallback_used",
+                    "error_code",
+                    "signed_url",
+                    "signed_url_expires_at",
+                ],
+                properties: {
+                    ratio: { type: "string", enum: [...IMAGE_RATIOS], example: "4:5" },
+                    status: { type: "string", enum: [...IMAGE_STATUSES], example: "success" },
+                    model_used: {
+                        type: "string",
+                        nullable: true,
+                        example: "gemini-2.5-flash-image",
+                    },
+                    fallback_used: { type: "boolean", example: false },
+                    error_code: {
+                        type: "string",
+                        nullable: true,
+                        description:
+                            "AI_IMAGE_FAILED | INVALID_IMAGE | UPLOAD_FAILED | AI_SERVICE_ERROR | AI_SERVICE_TIMEOUT | AI_SERVICE_UNAVAILABLE",
+                        example: null,
+                    },
+                    signed_url: {
+                        type: "string",
+                        nullable: true,
+                        description: "Signed URL Cloud Storage berumur 15 menit (null bila gagal)",
+                    },
+                    signed_url_expires_at: {
+                        type: "string",
+                        format: "date-time",
+                        nullable: true,
+                    },
+                },
+            },
+            PromoDraft: {
+                type: "object",
+                required: [
+                    "id",
+                    "event_id",
+                    "attempt",
+                    "caption",
+                    "caption_original",
+                    "caption_model_used",
+                    "caption_fallback_used",
+                    "image_retry_count",
+                    "images",
+                    "disclaimer",
+                    "created_at",
+                    "updated_at",
+                ],
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    event_id: { type: "string", format: "uuid" },
+                    attempt: { type: "integer", minimum: 1, example: 1 },
+                    caption: { type: "string" },
+                    caption_original: { type: "string" },
+                    caption_model_used: { type: "string", example: "gemini-2.5-flash" },
+                    caption_fallback_used: { type: "boolean", example: false },
+                    image_retry_count: { type: "integer", minimum: 0, maximum: 3, example: 0 },
+                    images: {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/PromoDraftImage" },
+                    },
+                    disclaimer: { type: "string", example: "Draft AI — wajib ditinjau" },
+                    created_at: { type: "string", format: "date-time" },
+                    updated_at: { type: "string", format: "date-time" },
+                },
+            },
+            PromoDraftDownload: {
+                type: "object",
+                required: [
+                    "draft_id",
+                    "event_id",
+                    "ratio",
+                    "file_name",
+                    "object_path",
+                    "signed_url",
+                    "signed_url_expires_at",
+                ],
+                properties: {
+                    draft_id: { type: "string", format: "uuid" },
+                    event_id: { type: "string", format: "uuid" },
+                    ratio: { type: "string", enum: [...IMAGE_RATIOS], example: "4:5" },
+                    file_name: { type: "string", example: "evt_001-drf_014-4x5.png" },
+                    object_path: {
+                        type: "string",
+                        example: "drafts/evt_001/drf_014-4x5.png",
+                    },
+                    signed_url: { type: "string" },
+                    signed_url_expires_at: { type: "string", format: "date-time" },
+                },
+            },
+            UpdatePromoDraftCaptionRequest: {
+                type: "object",
+                required: ["caption"],
+                properties: {
+                    caption: {
+                        type: "string",
+                        minLength: 1,
+                        maxLength: 2200,
+                        example: "Yuk ikuti Workshop Fermentasi Pangan Nusantara di Javara Kemang!",
+                    },
+                },
+            },
+            RetryPromoImageRequest: {
+                type: "object",
+                properties: {
+                    ratios: {
+                        type: "array",
+                        minItems: 1,
+                        maxItems: 2,
+                        uniqueItems: true,
+                        items: { type: "string", enum: [...IMAGE_RATIOS] },
+                        description:
+                            "Opsional. Jika dikosongkan, seluruh rasio berstatus failed pada draft ini akan diulang.",
+                        example: ["9:16"],
                     },
                 },
             },
@@ -930,6 +1066,128 @@ export const openApiSpec: JsonObject = {
                     422: errorResponse("Payload webhook Telegram tidak valid"),
                     503: errorResponse(
                         "TELEGRAM_WEBHOOK_SECRET belum diatur di server, semua update ditolak",
+                    ),
+                },
+            },
+        },
+        "/events/{eventId}/promo-drafts": {
+            get: {
+                tags: ["Promo Drafts"],
+                summary: "[Admin] Ambil riwayat draft promosi event beserta signed URL 15 menit",
+                security: adminSecurity,
+                parameters: [{ $ref: "#/components/parameters/EventIdParam" }],
+                responses: {
+                    200: successResponse("Riwayat draft promosi berhasil diambil", {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/PromoDraft" },
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Event tidak ditemukan"),
+                },
+            },
+        },
+        "/events/{eventId}/promo-drafts/generate": {
+            post: {
+                tags: ["Promo Drafts"],
+                summary:
+                    "[Admin] Generate caption + gambar 4:5 & 9:16, upload ke GCS, dan simpan draft baru",
+                description:
+                    "Memanggil /generate-caption dan /generate-image secara paralel. Dibatasi maks 10 draft per event per hari (WIB). Bila caption berhasil tetapi salah satu/semua gambar gagal, draft tetap disimpan dengan status gambar failed.",
+                security: adminSecurity,
+                parameters: [{ $ref: "#/components/parameters/EventIdParam" }],
+                responses: {
+                    201: successResponse("Draft promosi berhasil dibuat", {
+                        $ref: "#/components/schemas/PromoDraft",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Event tidak ditemukan"),
+                    429: errorResponse(
+                        "Batas 10 draft per event per hari (WIB) atau rate limit per menit tercapai",
+                    ),
+                    502: errorResponse("AI service mengembalikan error saat generate caption"),
+                    503: errorResponse("AI service tidak dapat dihubungi"),
+                    504: errorResponse("Permintaan generate caption timeout"),
+                },
+            },
+        },
+        "/promo-drafts/{draftId}": {
+            patch: {
+                tags: ["Promo Drafts"],
+                summary: "[Admin] Simpan suntingan caption pada draft promosi",
+                security: adminSecurity,
+                parameters: [{ $ref: "#/components/parameters/DraftIdParam" }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                $ref: "#/components/schemas/UpdatePromoDraftCaptionRequest",
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: successResponse("Caption draft promosi berhasil diperbarui", {
+                        $ref: "#/components/schemas/PromoDraft",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Draft promosi tidak ditemukan"),
+                    422: errorResponse("Caption kosong atau melebihi 2.200 karakter"),
+                },
+            },
+        },
+        "/promo-drafts/{draftId}/download": {
+            get: {
+                tags: ["Promo Drafts"],
+                summary:
+                    "[Admin] Hasilkan signed URL baru (15 menit) untuk pratinjau/unduh gambar PNG",
+                security: adminSecurity,
+                parameters: [
+                    { $ref: "#/components/parameters/DraftIdParam" },
+                    {
+                        name: "ratio",
+                        in: "query",
+                        required: true,
+                        description: "Rasio gambar yang ingin diunduh ('4:5' atau '9:16')",
+                        schema: { type: "string", enum: [...IMAGE_RATIOS] },
+                    },
+                ],
+                responses: {
+                    200: successResponse("Signed URL gambar promosi berhasil dibuat", {
+                        $ref: "#/components/schemas/PromoDraftDownload",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Draft atau gambar untuk rasio tersebut tidak tersedia"),
+                    422: errorResponse("Parameter ratio tidak valid"),
+                    503: errorResponse("Layanan penyimpanan gambar sedang tidak tersedia"),
+                },
+            },
+        },
+        "/promo-drafts/{draftId}/retry-image": {
+            post: {
+                tags: ["Promo Drafts"],
+                summary: "[Admin] Ulang generate & upload gambar untuk rasio berstatus failed",
+                description:
+                    "Memperbarui draft yang sama (tidak menambah hitungan kuota 10 draft/hari), dibatasi maks 3 percobaan ulang per draft.",
+                security: adminSecurity,
+                parameters: [{ $ref: "#/components/parameters/DraftIdParam" }],
+                requestBody: {
+                    required: false,
+                    content: {
+                        "application/json": {
+                            schema: { $ref: "#/components/schemas/RetryPromoImageRequest" },
+                        },
+                    },
+                },
+                responses: {
+                    200: successResponse("Percobaan ulang gambar promosi berhasil diproses", {
+                        $ref: "#/components/schemas/PromoDraft",
+                    }),
+                    401: errorResponse("Autentikasi admin diperlukan"),
+                    404: errorResponse("Draft atau event tidak ditemukan"),
+                    422: errorResponse("Rasio yang diminta tidak berstatus failed"),
+                    429: errorResponse(
+                        "Batas maksimal 3 percobaan ulang gambar per draft tercapai",
                     ),
                 },
             },
