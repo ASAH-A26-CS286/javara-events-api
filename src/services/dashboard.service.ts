@@ -251,6 +251,10 @@ export function toWibMonth(date: Date): string {
     return `${year}-${month}`;
 }
 
+export function hasFinalAttendance(status: EventStatus): boolean {
+    return status === EventStatus.completed;
+}
+
 interface MetricAccumulator {
     totalEvents: number;
     totalTarget: number;
@@ -259,6 +263,9 @@ interface MetricAccumulator {
     totalFeedbacks: number;
     positiveFeedbacks: number;
     unclassifiedFeedbacks: number;
+    completedTarget: number;
+    completedRegistrations: number;
+    completedAttendances: number;
 }
 
 function createAccumulator(): MetricAccumulator {
@@ -270,12 +277,16 @@ function createAccumulator(): MetricAccumulator {
         totalFeedbacks: 0,
         positiveFeedbacks: 0,
         unclassifiedFeedbacks: 0,
+        completedTarget: 0,
+        completedRegistrations: 0,
+        completedAttendances: 0,
     };
 }
 
 function addEventMetrics(
     acc: MetricAccumulator,
     metrics: {
+        status: EventStatus;
         targetParticipants: number;
         totalRegistrations: number;
         totalAttendances: number;
@@ -291,6 +302,20 @@ function addEventMetrics(
     acc.totalFeedbacks += metrics.totalFeedbacks;
     acc.positiveFeedbacks += metrics.positiveFeedbacks;
     acc.unclassifiedFeedbacks += metrics.unclassifiedFeedbacks;
+
+    if (hasFinalAttendance(metrics.status)) {
+        acc.completedTarget += metrics.targetParticipants;
+        acc.completedRegistrations += metrics.totalRegistrations;
+        acc.completedAttendances += metrics.totalAttendances;
+    }
+}
+
+function accumulatedAttendanceRate(acc: MetricAccumulator): number | null {
+    return safeRatio(acc.completedAttendances, acc.completedRegistrations);
+}
+
+function accumulatedAchievementRate(acc: MetricAccumulator): number | null {
+    return safeRatio(acc.completedAttendances, acc.completedTarget);
 }
 
 interface EventFeedbackCounts {
@@ -471,6 +496,7 @@ export async function getDashboardSummary(
             hasSyntheticData = true;
         }
 
+        const attendanceFinal = hasFinalAttendance(event.status);
         const totalRegistrations = event._count.registrations;
         const totalAttendances = attendanceByEvent.get(event.id) ?? 0;
         const fbCounts = feedbackByEvent.get(event.id) ?? {
@@ -481,6 +507,7 @@ export async function getDashboardSummary(
         };
 
         const eventMetrics = {
+            status: event.status,
             targetParticipants: event.targetParticipants,
             totalRegistrations,
             totalAttendances,
@@ -516,8 +543,12 @@ export async function getDashboardSummary(
             total_registrations: totalRegistrations,
             total_attendances: totalAttendances,
             fill_rate: safeRatio(totalRegistrations, event.targetParticipants),
-            attendance_rate: safeRatio(totalAttendances, totalRegistrations),
-            achievement_rate: safeRatio(totalAttendances, event.targetParticipants),
+            attendance_rate: attendanceFinal
+                ? safeRatio(totalAttendances, totalRegistrations)
+                : null,
+            achievement_rate: attendanceFinal
+                ? safeRatio(totalAttendances, event.targetParticipants)
+                : null,
             positive_feedback_rate: computePositiveFeedbackRate(
                 fbCounts.positive,
                 fbCounts.total,
@@ -526,7 +557,7 @@ export async function getDashboardSummary(
         };
     });
 
-    const overallAttendanceRate = safeRatio(overall.totalAttendances, overall.totalRegistrations);
+    const overallAttendanceRate = accumulatedAttendanceRate(overall);
 
     const locationComparison = locationTypesToReport.map((locationType) => {
         const acc = byLocation.get(locationType) ?? createAccumulator();
@@ -534,8 +565,8 @@ export async function getDashboardSummary(
             location_type: locationType,
             total_events: acc.totalEvents,
             fill_rate: safeRatio(acc.totalRegistrations, acc.totalTarget),
-            attendance_rate: safeRatio(acc.totalAttendances, acc.totalRegistrations),
-            achievement_rate: safeRatio(acc.totalAttendances, acc.totalTarget),
+            attendance_rate: accumulatedAttendanceRate(acc),
+            achievement_rate: accumulatedAchievementRate(acc),
             positive_feedback_rate: computePositiveFeedbackRate(
                 acc.positiveFeedbacks,
                 acc.totalFeedbacks,
@@ -553,8 +584,8 @@ export async function getDashboardSummary(
             total_registrations: acc.totalRegistrations,
             total_attendances: acc.totalAttendances,
             fill_rate: safeRatio(acc.totalRegistrations, acc.totalTarget),
-            attendance_rate: safeRatio(acc.totalAttendances, acc.totalRegistrations),
-            achievement_rate: safeRatio(acc.totalAttendances, acc.totalTarget),
+            attendance_rate: accumulatedAttendanceRate(acc),
+            achievement_rate: accumulatedAchievementRate(acc),
             positive_feedback_rate: computePositiveFeedbackRate(
                 acc.positiveFeedbacks,
                 acc.totalFeedbacks,
@@ -579,7 +610,7 @@ export async function getDashboardSummary(
             total_attendances: overall.totalAttendances,
             fill_rate: safeRatio(overall.totalRegistrations, overall.totalTarget),
             attendance_rate: overallAttendanceRate,
-            achievement_rate: safeRatio(overall.totalAttendances, overall.totalTarget),
+            achievement_rate: accumulatedAchievementRate(overall),
             no_show_rate: computeNoShowRate(overallAttendanceRate),
             total_feedbacks: overall.totalFeedbacks,
             unclassified_feedbacks: overall.unclassifiedFeedbacks,

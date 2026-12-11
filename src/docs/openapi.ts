@@ -546,9 +546,26 @@ export const openApiSpec: JsonObject = {
                     total_registrations: { type: "integer", example: 7650 },
                     total_attendances: { type: "integer", example: 6502 },
                     fill_rate: { type: "number", nullable: true, example: 0.85 },
-                    attendance_rate: { type: "number", nullable: true, example: 0.8499 },
-                    achievement_rate: { type: "number", nullable: true, example: 0.7224 },
-                    no_show_rate: { type: "number", nullable: true, example: 0.1501 },
+                    attendance_rate: {
+                        type: "number",
+                        nullable: true,
+                        description:
+                            "Dihitung hanya dari event berstatus completed (presensi final); null jika tidak ada event completed atau penyebutnya 0.",
+                        example: 0.8499,
+                    },
+                    achievement_rate: {
+                        type: "number",
+                        nullable: true,
+                        description:
+                            "Dihitung hanya dari event berstatus completed (presensi final); null jika tidak ada event completed atau penyebutnya 0.",
+                        example: 0.7224,
+                    },
+                    no_show_rate: {
+                        type: "number",
+                        nullable: true,
+                        description: "1 - attendance_rate (cakupan event completed yang sama).",
+                        example: 0.1501,
+                    },
                     total_feedbacks: { type: "integer", example: 1240 },
                     unclassified_feedbacks: { type: "integer", example: 0 },
                     positive_feedback_rate: { type: "number", nullable: true, example: 0.82 },
@@ -572,8 +589,20 @@ export const openApiSpec: JsonObject = {
                     },
                     total_events: { type: "integer", example: 180 },
                     fill_rate: { type: "number", nullable: true, example: 0.88 },
-                    attendance_rate: { type: "number", nullable: true, example: 0.87 },
-                    achievement_rate: { type: "number", nullable: true, example: 0.7656 },
+                    attendance_rate: {
+                        type: "number",
+                        nullable: true,
+                        description:
+                            "Dihitung hanya dari event berstatus completed (presensi final); null jika tidak ada event completed atau penyebutnya 0.",
+                        example: 0.87,
+                    },
+                    achievement_rate: {
+                        type: "number",
+                        nullable: true,
+                        description:
+                            "Dihitung hanya dari event berstatus completed (presensi final); null jika tidak ada event completed atau penyebutnya 0.",
+                        example: 0.7656,
+                    },
                     positive_feedback_rate: { type: "number", nullable: true, example: 0.85 },
                 },
             },
@@ -597,8 +626,20 @@ export const openApiSpec: JsonObject = {
                     total_registrations: { type: "integer", example: 640 },
                     total_attendances: { type: "integer", example: 550 },
                     fill_rate: { type: "number", nullable: true, example: 0.8533 },
-                    attendance_rate: { type: "number", nullable: true, example: 0.8594 },
-                    achievement_rate: { type: "number", nullable: true, example: 0.7333 },
+                    attendance_rate: {
+                        type: "number",
+                        nullable: true,
+                        description:
+                            "Dihitung hanya dari event berstatus completed (presensi final); null jika tidak ada event completed atau penyebutnya 0.",
+                        example: 0.8594,
+                    },
+                    achievement_rate: {
+                        type: "number",
+                        nullable: true,
+                        description:
+                            "Dihitung hanya dari event berstatus completed (presensi final); null jika tidak ada event completed atau penyebutnya 0.",
+                        example: 0.7333,
+                    },
                     positive_feedback_rate: { type: "number", nullable: true, example: 0.84 },
                 },
             },
@@ -644,8 +685,20 @@ export const openApiSpec: JsonObject = {
                     total_registrations: { type: "integer", example: 28 },
                     total_attendances: { type: "integer", example: 25 },
                     fill_rate: { type: "number", nullable: true, example: 0.9333 },
-                    attendance_rate: { type: "number", nullable: true, example: 0.8929 },
-                    achievement_rate: { type: "number", nullable: true, example: 0.8333 },
+                    attendance_rate: {
+                        type: "number",
+                        nullable: true,
+                        description:
+                            "null untuk event yang belum completed karena presensinya belum final.",
+                        example: 0.8929,
+                    },
+                    achievement_rate: {
+                        type: "number",
+                        nullable: true,
+                        description:
+                            "null untuk event yang belum completed karena presensinya belum final.",
+                        example: 0.8333,
+                    },
                     positive_feedback_rate: { type: "number", nullable: true, example: 0.9 },
                 },
             },

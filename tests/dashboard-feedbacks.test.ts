@@ -255,16 +255,17 @@ void describe("getDashboardSummary service", () => {
             collaborator: null,
         });
 
-        // KPI totals: target=50, reg=40, att=34, fb=17, unclassified=2, classified=15, pos=12
+        // KPI totals: target=50, reg=40, att=34, fb=17, unclassified=2, classified=15, pos=12.
+        // Attendance-based rates only use the completed event (target=30, reg=28, att=25).
         assert.deepEqual(result.kpi, {
             total_events: 2,
             total_target: 50,
             total_registrations: 40,
             total_attendances: 34,
             fill_rate: 0.8,
-            attendance_rate: 0.85,
-            achievement_rate: 0.68,
-            no_show_rate: 0.15,
+            attendance_rate: 0.8929,
+            achievement_rate: 0.8333,
+            no_show_rate: 0.1071,
             total_feedbacks: 17,
             unclassified_feedbacks: 2,
             positive_feedback_rate: 0.8,
@@ -283,8 +284,8 @@ void describe("getDashboardSummary service", () => {
             location_type: LocationType.partner_location,
             total_events: 1,
             fill_rate: 0.6,
-            attendance_rate: 0.75,
-            achievement_rate: 0.45,
+            attendance_rate: null,
+            achievement_rate: null,
             positive_feedback_rate: 0.6,
         });
 
@@ -294,6 +295,9 @@ void describe("getDashboardSummary service", () => {
             ["2026-10", "2026-11"],
         );
         assert.equal(result.trends[0]?.total_events, 1);
+        assert.equal(result.trends[0]?.fill_rate, 0.6);
+        assert.equal(result.trends[0]?.attendance_rate, null);
+        assert.equal(result.trends[1]?.attendance_rate, 0.8929);
         assert.equal(result.trends[1]?.positive_feedback_rate, 0.9);
 
         // Events array includes agreed collaborator & status fields and v1.2 naming
@@ -305,6 +309,104 @@ void describe("getDashboardSummary service", () => {
         assert.equal(result.events[0]?.total_attendances, 25);
         assert.equal(result.events[1]?.collaborator, "Kopi Tuku");
         assert.equal(result.events[1]?.status, EventStatus.published);
+        assert.equal(result.events[1]?.fill_rate, 0.6);
+        assert.equal(result.events[1]?.attendance_rate, null);
+        assert.equal(result.events[1]?.achievement_rate, null);
+    });
+
+    void it("keeps published and ongoing events out of attendance-based rates", async () => {
+        const baseEvent = {
+            theme: "workshop_tasting",
+            locationType: LocationType.javara_store_kemang,
+            collaborator: null,
+            scheduledAt: new Date("2026-12-01T03:00:00.000Z"),
+            isSynthetic: true,
+        };
+        const events: DashboardEventRow[] = [
+            {
+                ...baseEvent,
+                id: "evt-done",
+                title: "Event Selesai",
+                status: EventStatus.completed,
+                targetParticipants: 40,
+                _count: { registrations: 40 },
+            },
+            {
+                ...baseEvent,
+                id: "evt-open",
+                title: "Event Dibuka",
+                status: EventStatus.published,
+                targetParticipants: 40,
+                _count: { registrations: 30 },
+            },
+            {
+                ...baseEvent,
+                id: "evt-live",
+                title: "Event Berlangsung",
+                status: EventStatus.ongoing,
+                targetParticipants: 20,
+                _count: { registrations: 20 },
+            },
+        ];
+
+        const repo = createMockRepository({
+            async findActiveEvents() {
+                return events;
+            },
+            async countAttendedByEventIds() {
+                return [
+                    { eventId: "evt-done", count: 32 },
+                    { eventId: "evt-live", count: 5 },
+                ];
+            },
+        });
+
+        const result = await getDashboardSummary({ location_type: "all" }, repo);
+
+        // Counts and fill rate still cover every active event.
+        assert.equal(result.kpi.total_registrations, 90);
+        assert.equal(result.kpi.total_attendances, 37);
+        assert.equal(result.kpi.fill_rate, 0.9);
+        // Rates use only the completed event: 32/40 attended, target 40.
+        assert.equal(result.kpi.attendance_rate, 0.8);
+        assert.equal(result.kpi.achievement_rate, 0.8);
+        assert.equal(result.kpi.no_show_rate, 0.2);
+        assert.equal(result.trends[0]?.attendance_rate, 0.8);
+
+        const byId = new Map(result.events.map((event) => [event.id, event]));
+        assert.equal(byId.get("evt-done")?.attendance_rate, 0.8);
+        assert.equal(byId.get("evt-open")?.attendance_rate, null);
+        assert.equal(byId.get("evt-open")?.achievement_rate, null);
+        assert.equal(byId.get("evt-live")?.total_attendances, 5);
+        assert.equal(byId.get("evt-live")?.attendance_rate, null);
+    });
+
+    void it("returns null attendance-based rates when no completed event matches", async () => {
+        const repo = createMockRepository({
+            async findActiveEvents() {
+                return [
+                    {
+                        id: "evt-open",
+                        title: "Event Dibuka",
+                        theme: "workshop_tasting",
+                        locationType: LocationType.partner_location,
+                        collaborator: null,
+                        status: EventStatus.published,
+                        scheduledAt: new Date("2026-12-20T03:00:00.000Z"),
+                        targetParticipants: 25,
+                        isSynthetic: false,
+                        _count: { registrations: 10 },
+                    },
+                ];
+            },
+        });
+
+        const result = await getDashboardSummary({ location_type: "all" }, repo);
+
+        assert.equal(result.kpi.fill_rate, 0.4);
+        assert.equal(result.kpi.attendance_rate, null);
+        assert.equal(result.kpi.achievement_rate, null);
+        assert.equal(result.kpi.no_show_rate, null);
     });
 
     void it("handles empty results and single-location filter without NaN or Infinity", async () => {
