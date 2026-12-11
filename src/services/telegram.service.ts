@@ -4,6 +4,11 @@ import { ChatChannel, EventStatus, LocationType, Sentiment } from "../constants/
 import { AppError, errors } from "../constants/errors";
 import { prisma } from "../lib/prisma";
 import {
+    CHAT_RATE_LIMIT_WINDOW_MS,
+    SlidingWindowLimiter,
+    createSlidingWindowLimiter,
+} from "../middlewares/chat-rate-limit.middleware";
+import {
     AiChatRequest,
     AiChatResponse,
     ChatLogCreateInput,
@@ -23,6 +28,14 @@ import {
 export const TELEGRAM_AI_BUSY_REPLY =
     "Maaf, layanan sedang sibuk. Coba lagi beberapa saat lagi ya.";
 export const TELEGRAM_CHAT_MAX_MESSAGE_LENGTH = 500;
+export const TELEGRAM_RATE_LIMIT_REPLY =
+    "Pesan Anda terlalu banyak dalam waktu singkat. Tunggu sekitar satu menit, lalu coba lagi ya.";
+
+const defaultTelegramChatLimiter = createSlidingWindowLimiter();
+const defaultTelegramRateLimitNoticeLimiter = createSlidingWindowLimiter({
+    windowMs: CHAT_RATE_LIMIT_WINDOW_MS,
+    maxRequests: 1,
+});
 const TELEGRAM_API_TIMEOUT_MS = 10_000;
 
 export interface TelegramUpdatePayload {
@@ -106,6 +119,8 @@ export interface TelegramWebhookDependencies {
     generateRequestId?: () => string;
     adminGroupChatId?: string;
     webBaseUrl?: string;
+    chatRateLimiter?: SlidingWindowLimiter;
+    rateLimitNoticeLimiter?: SlidingWindowLimiter;
 }
 
 export function verifyTelegramWebhookSecret(providedSecret: string | undefined): void {
@@ -562,6 +577,10 @@ export async function processTelegramWebhook(
         return { ignored: true, reason: "no_text_message" };
     }
 
+    if (msg.chat.type !== "private") {
+        return { ignored: true, reason: "non_private_chat" };
+    }
+
     const sendMessage = deps.sendMessage ?? sendTelegramMessage;
     const saveChatLog = deps.saveChatLog ?? defaultSaveChatLog;
     const now = (deps.now ?? (() => new Date()))();
@@ -643,7 +662,19 @@ export async function processTelegramWebhook(
         };
     }
 
-    // 2. Pesan teks biasa diteruskan ke AI /chat (WBS 4.7.5 & 4.7.6, api-contract §4.1e)
+    // 2. Pesan teks biasa diteruskan ke AI /chat, dengan batas pesan per chat_id.
+    const chatRateLimiter = deps.chatRateLimiter ?? defaultTelegramChatLimiter;
+    const sessionKey = `tg:${chatId}`;
+    if (!chatRateLimiter.consume([sessionKey]).allowed) {
+        const noticeLimiter = deps.rateLimitNoticeLimiter ?? defaultTelegramRateLimitNoticeLimiter;
+        const notified = noticeLimiter.consume([sessionKey]).allowed;
+        if (notified) {
+            console.warn(`[Telegram] Rate limit chatbot tercapai (chat_id=${chatId}).`);
+            await sendMessage(chatId, TELEGRAM_RATE_LIMIT_REPLY);
+        }
+        return { ignored: true, reason: "rate_limited", notified };
+    }
+
     const findRegisteredEventsByChatId =
         deps.findRegisteredEventsByChatId ?? defaultFindRegisteredEventsByChatId;
     const findUpcomingEvents = deps.findUpcomingEvents ?? defaultFindUpcomingEvents;

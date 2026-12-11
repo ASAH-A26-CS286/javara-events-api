@@ -4,6 +4,7 @@ import { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 import { ChatChannel, EventStatus, LocationType, Sentiment } from "../src/constants/enums";
 import { AppError, ErrorCode, errors } from "../src/constants/errors";
+import { createSlidingWindowLimiter } from "../src/middlewares/chat-rate-limit.middleware";
 import { verifyInternalJobKey } from "../src/middlewares/internal-job-key.middleware";
 import { AiChatRequest, ChatLogCreateInput } from "../src/services/chat.service";
 import {
@@ -18,6 +19,9 @@ import {
 import {
     AwaitingFeedbackLinkRecord,
     TELEGRAM_AI_BUSY_REPLY,
+    TELEGRAM_RATE_LIMIT_REPLY,
+    TelegramUpdatePayload,
+    TelegramWebhookDependencies,
     formatTelegramSenderDisplayName,
     processTelegramWebhook,
 } from "../src/services/telegram.service";
@@ -252,7 +256,7 @@ void describe("Telegram webhook chatbot & admin escalation (WBS 4.7.5 & 4.7.6)",
             {
                 update_id: 103,
                 message: {
-                    chat: { id: 888 },
+                    chat: { id: 888, type: "private" },
                     text: "Halo Javara",
                 },
             },
@@ -281,6 +285,132 @@ void describe("Telegram webhook chatbot & admin escalation (WBS 4.7.5 & 4.7.6)",
         assert.equal(sentMessages[0]?.text, TELEGRAM_AI_BUSY_REPLY);
         assert.equal(savedLogs[0]?.errorCode, ErrorCode.AI_SERVICE_TIMEOUT);
         assert.equal(savedLogs[0]?.reply, null);
+    });
+});
+
+void describe("Telegram webhook abuse guards", () => {
+    const okChatReply = {
+        requestId: "req-guard",
+        data: {
+            reply: "Halo! Ada yang bisa dibantu?",
+            intent: "sapaan",
+            confidence: 0.9,
+            is_confident: true,
+            route: "faq",
+            model_used: "tfidf-logreg-v1",
+            fallback_used: false,
+            escalate_to_admin: false,
+            latency_ms: 10,
+        },
+    };
+
+    function textUpdate(chat: { id: number; type?: string }, text: string): TelegramUpdatePayload {
+        return { update_id: 900, message: { chat, text } };
+    }
+
+    void it("ignores group, supergroup, channel, and untyped chats without calling AI or replying", async () => {
+        let aiCalls = 0;
+        let dbCalls = 0;
+        const sentMessages: string[] = [];
+        const deps: TelegramWebhookDependencies = {
+            findAwaitingFeedbackLinks: async () => {
+                dbCalls += 1;
+                return [];
+            },
+            findRegisteredEventsByChatId: async () => [],
+            findUpcomingEvents: async () => [],
+            callAiChat: async () => {
+                aiCalls += 1;
+                return okChatReply;
+            },
+            sendMessage: async (chatId) => {
+                sentMessages.push(chatId);
+                return { ok: true, status: 200, description: null, blocked: false };
+            },
+            saveChatLog: async () => {},
+        };
+
+        // Admin replying to an escalation message inside the admin group.
+        const chats = [
+            { id: -100999888, type: "supergroup" },
+            { id: -4001, type: "group" },
+            { id: -100777, type: "channel" },
+            { id: 4242 },
+        ];
+        for (const chat of chats) {
+            for (const text of ["Sudah saya hubungi pesertanya", "/start abc", "/stop"]) {
+                const result = await processTelegramWebhook(textUpdate(chat, text), deps);
+                assert.deepEqual(result, { ignored: true, reason: "non_private_chat" });
+            }
+        }
+
+        assert.equal(aiCalls, 0);
+        assert.equal(dbCalls, 0);
+        assert.deepEqual(sentMessages, []);
+    });
+
+    void it("rate limits chatbot forwarding per chat_id and notifies once per window", async () => {
+        let nowMs = Date.parse("2026-12-09T03:00:00.000Z");
+        const clock = () => nowMs;
+        const aiCallsByChat = new Map<string, number>();
+        const sentMessages: Array<{ chatId: string; text: string }> = [];
+        const savedLogs: ChatLogCreateInput[] = [];
+        const deps: TelegramWebhookDependencies = {
+            chatRateLimiter: createSlidingWindowLimiter({
+                windowMs: 60_000,
+                maxRequests: 2,
+                now: clock,
+            }),
+            rateLimitNoticeLimiter: createSlidingWindowLimiter({
+                windowMs: 60_000,
+                maxRequests: 1,
+                now: clock,
+            }),
+            findAwaitingFeedbackLinks: async () => [],
+            findRegisteredEventsByChatId: async () => [],
+            findUpcomingEvents: async () => [],
+            callAiChat: async (payload) => {
+                const key = payload.session_id;
+                aiCallsByChat.set(key, (aiCallsByChat.get(key) ?? 0) + 1);
+                return okChatReply;
+            },
+            sendMessage: async (chatId, text) => {
+                sentMessages.push({ chatId, text });
+                return { ok: true, status: 200, description: null, blocked: false };
+            },
+            saveChatLog: async (data) => {
+                savedLogs.push(data);
+            },
+        };
+        const send = (chatId: number) =>
+            processTelegramWebhook(textUpdate({ id: chatId, type: "private" }, "spam"), deps);
+
+        assert.equal((await send(111)).action, "chat_replied");
+        assert.equal((await send(111)).action, "chat_replied");
+        assert.deepEqual(await send(111), {
+            ignored: true,
+            reason: "rate_limited",
+            notified: true,
+        });
+        assert.deepEqual(await send(111), {
+            ignored: true,
+            reason: "rate_limited",
+            notified: false,
+        });
+
+        // Another chat keeps its own quota.
+        assert.equal((await send(222)).action, "chat_replied");
+
+        assert.equal(aiCallsByChat.get("tg_111"), 2);
+        assert.equal(aiCallsByChat.get("tg_222"), 1);
+        assert.equal(savedLogs.length, 3);
+        const notices = sentMessages.filter((m) => m.text === TELEGRAM_RATE_LIMIT_REPLY);
+        assert.deepEqual(notices, [{ chatId: "111", text: TELEGRAM_RATE_LIMIT_REPLY }]);
+
+        // After the window passes, the chat is served again.
+        nowMs += 60_001;
+        assert.equal((await send(111)).action, "chat_replied");
+        assert.equal(aiCallsByChat.get("tg_111"), 3);
     });
 });
 
@@ -360,7 +490,10 @@ void describe("Telegram webhook H+1 feedback capture (WBS 4.7.9 — TC-FDB-02 & 
         const firstRes = await processTelegramWebhook(
             {
                 update_id: 201,
-                message: { chat: { id: 321 }, text: "Acaranya seru banget dan chefnya ramah!" },
+                message: {
+                    chat: { id: 321, type: "private" },
+                    text: "Acaranya seru banget dan chefnya ramah!",
+                },
             },
             sharedDeps,
         );
@@ -381,7 +514,10 @@ void describe("Telegram webhook H+1 feedback capture (WBS 4.7.9 — TC-FDB-02 & 
         const secondRes = await processTelegramWebhook(
             {
                 update_id: 202,
-                message: { chat: { id: 321 }, text: "Ada event apa lagi minggu depan?" },
+                message: {
+                    chat: { id: 321, type: "private" },
+                    text: "Ada event apa lagi minggu depan?",
+                },
             },
             sharedDeps,
         );
@@ -398,7 +534,7 @@ void describe("Telegram webhook H+1 feedback capture (WBS 4.7.9 — TC-FDB-02 & 
         const res = await processTelegramWebhook(
             {
                 update_id: 203,
-                message: { chat: { id: 654 }, text: "Jam buka Javara Kemang?" },
+                message: { chat: { id: 654, type: "private" }, text: "Jam buka Javara Kemang?" },
             },
             {
                 now: () => now,

@@ -39,11 +39,25 @@ function pruneOldTimestamps(timestamps: number[], cutoff: number): number[] {
     return firstValidIndex === 0 ? timestamps : timestamps.slice(firstValidIndex);
 }
 
+export interface SlidingWindowDecision {
+    allowed: boolean;
+    retryAfterMs: number;
+    remaining: number;
+}
+
+export interface SlidingWindowLimiter {
+    readonly maxRequests: number;
+    /** Catat satu permintaan untuk semua kunci; ditolak jika salah satu kunci sudah penuh. */
+    consume(keys: string[]): SlidingWindowDecision;
+}
+
 /**
- * Rate limiter sliding-window in-memory sesuai API contract:
- * maksimal 10 pesan/menit per IP dan per session_id.
+ * Penghitung sliding-window in-memory yang dipakai bersama oleh web chat dan bot Telegram.
+ * Jumlah kunci yang dilacak dibatasi agar kunci palsu tidak bisa membuat Map tumbuh tanpa batas.
  */
-export function createChatRateLimiter(options: ChatRateLimiterOptions = {}) {
+export function createSlidingWindowLimiter(
+    options: ChatRateLimiterOptions = {},
+): SlidingWindowLimiter {
     const windowMs = options.windowMs ?? CHAT_RATE_LIMIT_WINDOW_MS;
     const maxRequests = options.maxRequests ?? CHAT_RATE_LIMIT_MAX_REQUESTS;
     const maxTrackedBuckets = options.maxTrackedBuckets ?? CHAT_RATE_LIMIT_MAX_TRACKED_BUCKETS;
@@ -76,15 +90,9 @@ export function createChatRateLimiter(options: ChatRateLimiterOptions = {}) {
         }
     }
 
-    return function chatRateLimitMiddleware(req: Request, res: Response, next: NextFunction): void {
+    function consume(keys: string[]): SlidingWindowDecision {
         const now = nowFn();
         const cutoff = now - windowMs;
-
-        const keys = [`ip:${resolveClientIp(req)}`];
-        const sessionId = resolveSessionId(req);
-        if (sessionId) {
-            keys.push(`session:${sessionId}`);
-        }
         enforceBucketCap(cutoff, keys);
 
         const activeByKey = new Map<string, number[]>();
@@ -102,11 +110,7 @@ export function createChatRateLimiter(options: ChatRateLimiterOptions = {}) {
         }
 
         if (retryAfterMs > 0) {
-            const retryAfterSeconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
-            res.setHeader("Retry-After", String(retryAfterSeconds));
-            res.setHeader("X-RateLimit-Limit", String(maxRequests));
-            res.setHeader("X-RateLimit-Remaining", "0");
-            return next(new AppError(errors.RATE_LIMIT_EXCEEDED));
+            return { allowed: false, retryAfterMs, remaining: 0 };
         }
 
         let minRemaining = maxRequests;
@@ -117,8 +121,36 @@ export function createChatRateLimiter(options: ChatRateLimiterOptions = {}) {
             minRemaining = Math.min(minRemaining, Math.max(0, maxRequests - updated.length));
         }
 
-        res.setHeader("X-RateLimit-Limit", String(maxRequests));
-        res.setHeader("X-RateLimit-Remaining", String(minRemaining));
+        return { allowed: true, retryAfterMs: 0, remaining: minRemaining };
+    }
+
+    return { maxRequests, consume };
+}
+
+/**
+ * Rate limiter sliding-window in-memory sesuai API contract:
+ * maksimal 10 pesan/menit per IP dan per session_id.
+ */
+export function createChatRateLimiter(options: ChatRateLimiterOptions = {}) {
+    const limiter = createSlidingWindowLimiter(options);
+
+    return function chatRateLimitMiddleware(req: Request, res: Response, next: NextFunction): void {
+        const keys = [`ip:${resolveClientIp(req)}`];
+        const sessionId = resolveSessionId(req);
+        if (sessionId) {
+            keys.push(`session:${sessionId}`);
+        }
+
+        const decision = limiter.consume(keys);
+        res.setHeader("X-RateLimit-Limit", String(limiter.maxRequests));
+        res.setHeader("X-RateLimit-Remaining", String(decision.remaining));
+
+        if (!decision.allowed) {
+            const retryAfterSeconds = Math.max(1, Math.ceil(decision.retryAfterMs / 1000));
+            res.setHeader("Retry-After", String(retryAfterSeconds));
+            return next(new AppError(errors.RATE_LIMIT_EXCEEDED));
+        }
+
         return next();
     };
 }
