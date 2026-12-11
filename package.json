@@ -16,6 +16,7 @@
     "prepare": "husky || true",
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:admin": "tsx prisma/seed-admin.ts",
+    "db:backfill:sentiment": "tsx prisma/backfill-sentiment.ts",
     "db:migrate:deploy": "prisma migrate deploy"
   },
   "repository": {
