@@ -5,16 +5,9 @@ import path from "node:path";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, LocationType, EventStatus } from "@prisma/client";
+import { assertSeedFilesExist, DEFAULT_SEED_TARGET_DIR } from "./seed-utils";
 
-const connectionString = process.env.DATABASE_URL;
-if (!connectionString) {
-    throw new Error("DATABASE_URL belum diatur di .env");
-}
-
-const pool = new Pool({ connectionString });
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
-const SEED_DIR = path.join(process.cwd(), "prisma", "seed-data");
+const SEED_DIR = DEFAULT_SEED_TARGET_DIR;
 
 function parseCsvLine(line: string): string[] {
     const fields: string[] = [];
@@ -103,7 +96,7 @@ function parseOptionalDate(raw: string): Date | null {
     return Number.isNaN(date.getTime()) ? null : date;
 }
 
-async function main() {
+async function main(prisma: PrismaClient) {
     console.log("Mulai seeding data sintetis Javara Events (v1.2)...");
 
     // 1. Events
@@ -261,16 +254,36 @@ async function main() {
 }
 
 async function run() {
+    let pool: Pool | null = null;
+    let prisma: PrismaClient | null = null;
+
     try {
-        await main();
+        assertSeedFilesExist(SEED_DIR);
+
+        const connectionString = process.env.DATABASE_URL;
+        if (!connectionString) {
+            throw new Error("DATABASE_URL belum diatur di .env");
+        }
+
+        pool = new Pool({ connectionString });
+        const adapter = new PrismaPg(pool);
+        prisma = new PrismaClient({ adapter });
+
+        await main(prisma);
     } catch (err) {
         console.error("Gagal menjalankan seed:", err);
         // exitCode (not exit()) so the connections below still close cleanly.
         process.exitCode = 1;
     } finally {
-        await prisma.$disconnect();
-        await pool.end();
+        if (prisma) {
+            await prisma.$disconnect();
+        }
+        if (pool) {
+            await pool.end();
+        }
     }
 }
 
-void run();
+if (require.main === module) {
+    void run();
+}
