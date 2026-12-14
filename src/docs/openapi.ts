@@ -8,6 +8,7 @@ import {
     SENTIMENT_FILTERS,
 } from "../constants/enums";
 import { ErrorCode } from "../constants/errors";
+import { DEFAULT_PAGE, DEFAULT_PAGE_LIMIT, MAX_PAGE, MAX_PAGE_LIMIT } from "../lib/pagination";
 
 const ERROR_CODES = Object.values(ErrorCode);
 
@@ -37,6 +38,21 @@ const successResponse = (description: string, dataSchema: JsonObject) => ({
                 },
             },
         },
+    },
+});
+
+const paginationParams = [
+    { $ref: "#/components/parameters/PageParam" },
+    { $ref: "#/components/parameters/LimitParam" },
+];
+
+/** Skema `data` daftar berhalaman: `{ items, pagination }`. */
+const paginatedData = (itemSchemaRef: string): JsonObject => ({
+    type: "object",
+    required: ["items", "pagination"],
+    properties: {
+        items: { type: "array", items: { $ref: itemSchemaRef } },
+        pagination: { $ref: "#/components/schemas/PaginationMeta" },
     },
 });
 
@@ -126,6 +142,26 @@ export const openApiSpec: JsonObject = {
                 required: true,
                 description: "ID unik draft promosi (UUID)",
                 schema: { type: "string", minLength: 1, maxLength: 100 },
+            },
+            PageParam: {
+                name: "page",
+                in: "query",
+                required: false,
+                description:
+                    "Nomor halaman (mulai dari 1). Halaman di luar jangkauan mengembalikan `items` kosong.",
+                schema: { type: "integer", minimum: 1, maximum: MAX_PAGE, default: DEFAULT_PAGE },
+            },
+            LimitParam: {
+                name: "limit",
+                in: "query",
+                required: false,
+                description: "Jumlah item per halaman",
+                schema: {
+                    type: "integer",
+                    minimum: 1,
+                    maximum: MAX_PAGE_LIMIT,
+                    default: DEFAULT_PAGE_LIMIT,
+                },
             },
         },
         schemas: {
@@ -1071,12 +1107,13 @@ export const openApiSpec: JsonObject = {
                         description: "Pencarian parsial (case-insensitive) berdasarkan tema",
                         schema: { type: "string", maxLength: 120 },
                     },
+                    ...paginationParams,
                 ],
                 responses: {
-                    200: successResponse("Daftar event berhasil diambil", {
-                        type: "array",
-                        items: { $ref: "#/components/schemas/Event" },
-                    }),
+                    200: successResponse(
+                        "Daftar event berhasil diambil",
+                        paginatedData("#/components/schemas/Event"),
+                    ),
                     422: errorResponse("Parameter filter tidak valid"),
                 },
             },
@@ -1170,14 +1207,16 @@ export const openApiSpec: JsonObject = {
                         in: "query",
                         schema: { type: "boolean" },
                     },
+                    ...paginationParams,
                 ],
                 responses: {
-                    200: successResponse("Daftar pendaftaran berhasil diambil", {
-                        type: "array",
-                        items: { $ref: "#/components/schemas/Registration" },
-                    }),
+                    200: successResponse(
+                        "Daftar pendaftaran berhasil diambil",
+                        paginatedData("#/components/schemas/Registration"),
+                    ),
                     401: errorResponse("Autentikasi admin diperlukan"),
                     404: errorResponse("Event tidak ditemukan"),
+                    422: errorResponse("Parameter query tidak valid"),
                 },
             },
             post: {
@@ -1239,14 +1278,16 @@ export const openApiSpec: JsonObject = {
                         description: "Cari berdasarkan nama atau kontak peserta",
                         schema: { type: "string", maxLength: 100 },
                     },
+                    ...paginationParams,
                 ],
                 responses: {
-                    200: successResponse("Daftar kehadiran peserta berhasil diambil", {
-                        type: "array",
-                        items: { $ref: "#/components/schemas/Attendance" },
-                    }),
+                    200: successResponse(
+                        "Daftar kehadiran peserta berhasil diambil",
+                        paginatedData("#/components/schemas/Attendance"),
+                    ),
                     401: errorResponse("Autentikasi admin diperlukan"),
                     404: errorResponse("Event tidak ditemukan"),
+                    422: errorResponse("Parameter query tidak valid"),
                 },
             },
             post: {
@@ -1550,18 +1591,7 @@ export const openApiSpec: JsonObject = {
                             "Filter label sentimen (`positive`, `negative`, atau `unclassified` untuk feedback dengan `sentiment = null`)",
                         schema: { type: "string", enum: SENTIMENT_FILTERS },
                     },
-                    {
-                        name: "limit",
-                        in: "query",
-                        required: false,
-                        schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
-                    },
-                    {
-                        name: "page",
-                        in: "query",
-                        required: false,
-                        schema: { type: "integer", minimum: 1, maximum: 10000, default: 1 },
-                    },
+                    ...paginationParams,
                 ],
                 responses: {
                     200: successResponse("Daftar feedback berhasil diambil", {
@@ -1585,18 +1615,7 @@ export const openApiSpec: JsonObject = {
                         required: false,
                         schema: { type: "string", enum: SENTIMENT_FILTERS },
                     },
-                    {
-                        name: "limit",
-                        in: "query",
-                        required: false,
-                        schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
-                    },
-                    {
-                        name: "page",
-                        in: "query",
-                        required: false,
-                        schema: { type: "integer", minimum: 1, maximum: 10000, default: 1 },
-                    },
+                    ...paginationParams,
                 ],
                 responses: {
                     200: successResponse("Daftar feedback berhasil diambil", {
@@ -1613,14 +1632,15 @@ export const openApiSpec: JsonObject = {
                 tags: ["Promo Drafts"],
                 summary: "[Admin] Ambil riwayat draft promosi event beserta signed URL 15 menit",
                 security: adminSecurity,
-                parameters: [{ $ref: "#/components/parameters/EventIdParam" }],
+                parameters: [{ $ref: "#/components/parameters/EventIdParam" }, ...paginationParams],
                 responses: {
-                    200: successResponse("Riwayat draft promosi berhasil diambil", {
-                        type: "array",
-                        items: { $ref: "#/components/schemas/PromoDraft" },
-                    }),
+                    200: successResponse(
+                        "Riwayat draft promosi berhasil diambil",
+                        paginatedData("#/components/schemas/PromoDraft"),
+                    ),
                     401: errorResponse("Autentikasi admin diperlukan"),
                     404: errorResponse("Event tidak ditemukan"),
+                    422: errorResponse("Parameter query tidak valid"),
                 },
             },
         },

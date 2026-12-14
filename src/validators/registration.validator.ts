@@ -1,4 +1,5 @@
 import Joi from "joi";
+import { paginationQueryKeys } from "../lib/pagination";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^\+?\d{9,15}$/;
@@ -46,4 +47,5 @@ export const createRegistrationSchema = Joi.object({
 export const listRegistrationsQuerySchema = Joi.object({
     search: Joi.string().trim().max(100).allow("").optional(),
     telegram_opt_in: Joi.boolean().optional(),
+    ...paginationQueryKeys,
 });

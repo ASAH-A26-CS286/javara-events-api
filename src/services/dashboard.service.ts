@@ -1,6 +1,14 @@
 import { Prisma } from "@prisma/client";
 import { EventStatus, LocationType, Sentiment, SentimentFilter } from "../constants/enums";
 import { AppError, errors } from "../constants/errors";
+import {
+    DEFAULT_PAGE,
+    DEFAULT_PAGE_LIMIT,
+    PaginationMeta,
+    PaginationQuery,
+    buildPaginationMeta,
+    toSkipTake,
+} from "../lib/pagination";
 import { prisma } from "../lib/prisma";
 import {
     DashboardLocationFilter,
@@ -644,12 +652,7 @@ export interface FeedbackListResult {
         confidence: number | null;
         created_at: string;
     }>;
-    pagination: {
-        page: number;
-        limit: number;
-        total_items: number;
-        total_pages: number;
-    };
+    pagination: PaginationMeta;
 }
 
 export async function listFeedbacks(
@@ -678,14 +681,15 @@ export async function listFeedbacks(
         itemWhere.sentiment = Sentiment.negative;
     }
 
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
-    const skip = (page - 1) * limit;
+    const pageQuery: PaginationQuery = {
+        page: query.page ?? DEFAULT_PAGE,
+        limit: query.limit ?? DEFAULT_PAGE_LIMIT,
+    };
 
     const [sentimentRows, totalItems, items] = await Promise.all([
         repo.countFeedbackSentiments(summaryWhere),
         repo.countFeedbackItems(itemWhere),
-        repo.findFeedbackItems({ where: itemWhere, skip, take: limit }),
+        repo.findFeedbackItems({ where: itemWhere, ...toSkipTake(pageQuery) }),
     ]);
 
     let positive = 0;
@@ -703,7 +707,6 @@ export async function listFeedbacks(
     }
 
     const total = positive + negative + unclassified;
-    const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / limit);
 
     return {
         classification_label: FEEDBACK_CLASSIFICATION_LABEL,
@@ -723,11 +726,6 @@ export async function listFeedbacks(
             confidence: item.confidence,
             created_at: item.submittedAt.toISOString(),
         })),
-        pagination: {
-            page,
-            limit,
-            total_items: totalItems,
-            total_pages: totalPages,
-        },
+        pagination: buildPaginationMeta(pageQuery, totalItems),
     };
 }

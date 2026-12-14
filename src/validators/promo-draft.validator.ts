@@ -1,5 +1,6 @@
 import Joi from "joi";
 import { IMAGE_RATIOS } from "../constants/enums";
+import { PaginationQuery, paginationQueryKeys } from "../lib/pagination";
 
 export const promoEventParamSchema = Joi.object({
     eventId: Joi.string().trim().min(1).max(100).required().messages({
@@ -13,6 +14,10 @@ export const promoDraftParamSchema = Joi.object({
         "string.empty": "draftId wajib diisi",
         "any.required": "draftId wajib diisi",
     }),
+});
+
+export const listPromoDraftsQuerySchema = Joi.object<PaginationQuery>({
+    ...paginationQueryKeys,
 });
 
 export const updatePromoDraftCaptionSchema = Joi.object({

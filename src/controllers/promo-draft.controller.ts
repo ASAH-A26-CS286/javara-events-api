@@ -11,6 +11,7 @@ import {
 } from "../services/promo-draft.service";
 import {
     downloadPromoImageQuerySchema,
+    listPromoDraftsQuerySchema,
     promoDraftParamSchema,
     promoEventParamSchema,
     retryPromoImageSchema,
@@ -26,7 +27,8 @@ export async function handleGeneratePromoDraft(req: Request, res: Response) {
 
 export async function handleListPromoDrafts(req: Request, res: Response) {
     const { eventId } = validate(promoEventParamSchema, req.params);
-    const drafts = await listPromoDraftsByEvent(eventId);
+    const query = validate(listPromoDraftsQuerySchema, req.query, { stripUnknown: true });
+    const drafts = await listPromoDraftsByEvent(eventId, query);
     return sendSuccess(res, 200, "Riwayat draft promosi berhasil diambil", drafts);
 }
 

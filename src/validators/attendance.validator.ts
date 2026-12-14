@@ -1,4 +1,5 @@
 import Joi from "joi";
+import { paginationQueryKeys } from "../lib/pagination";
 
 export const attendanceEventParamSchema = Joi.object({
     eventId: Joi.string().trim().min(1).max(100).required().messages({
@@ -48,4 +49,5 @@ export const listAttendancesQuerySchema = Joi.object({
     search: Joi.string().trim().max(100).allow("").optional().messages({
         "string.max": "search maksimal 100 karakter",
     }),
+    ...paginationQueryKeys,
 });
