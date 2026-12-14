@@ -168,17 +168,24 @@ void describe("pagination over HTTP and in OpenAPI", () => {
             assert.ok(refs.includes("#/components/parameters/LimitParam"), `${path} LimitParam`);
         }
 
+        const schemas = (openApiSpec.components as { schemas: Record<string, unknown> }).schemas;
         for (const path of listPaths.slice(0, 4)) {
-            const data = (
+            let data = (
                 paths[path].get.responses[200] as {
                     content: {
                         "application/json": {
-                            schema: { properties: { data: { required: string[] } } };
+                            schema: {
+                                properties: { data: { required?: string[]; $ref?: string } };
+                            };
                         };
                     };
                 }
             ).content["application/json"].schema.properties.data;
-            assert.deepEqual(data.required, ["items", "pagination"], `${path} response shape`);
+            if (data.$ref) {
+                data = schemas[data.$ref.split("/").pop() as string] as typeof data;
+            }
+            assert.ok(data.required?.includes("items"), `${path} response has items`);
+            assert.ok(data.required?.includes("pagination"), `${path} response has pagination`);
         }
     });
 });

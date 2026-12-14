@@ -2,9 +2,9 @@ import crypto from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { env } from "../config/env";
-import { EventStatus } from "../constants/enums";
+import { EventStatus, TelegramStatus } from "../constants/enums";
 import { AppError, errors } from "../constants/errors";
-import { PaginationQuery, paginate, toSkipTake } from "../lib/pagination";
+import { Paginated, PaginationQuery, paginate, toSkipTake } from "../lib/pagination";
 
 export interface CreateRegistrationInput {
     user_name: string;
@@ -15,6 +15,7 @@ export interface CreateRegistrationInput {
 export interface ListRegistrationsQuery extends PaginationQuery {
     search?: string;
     telegram_opt_in?: boolean;
+    is_attended?: boolean;
 }
 
 function normalizeUserContact(raw: string): string {
@@ -68,6 +69,107 @@ export function serializeRegistration(reg: RegistrationRecord) {
         registered_at: reg.registeredAt,
     };
 }
+
+interface RegistrationListRecord extends RegistrationRecord {
+    attendance: { isAttended: boolean; attendedAt: Date | null } | null;
+}
+
+export function toTelegramStatus(reg: {
+    telegramOptIn: boolean;
+    telegramLink?: { id: string } | null;
+}): TelegramStatus {
+    if (reg.telegramLink) {
+        return TelegramStatus.linked;
+    }
+    return reg.telegramOptIn ? TelegramStatus.pending : TelegramStatus.none;
+}
+
+/**
+ * Item daftar pendaftar untuk tabel admin: field `serializeRegistration` ditambah status hadir
+ * dan status Telegram. Pendaftar yang belum pernah di-check-in (belum ada baris Attendance)
+ * dianggap belum hadir.
+ */
+export function serializeRegistrationListItem(reg: RegistrationListRecord) {
+    return {
+        ...serializeRegistration(reg),
+        telegram_status: toTelegramStatus(reg),
+        is_attended: reg.attendance?.isAttended ?? false,
+        attended_at: reg.attendance?.attendedAt?.toISOString() ?? null,
+    };
+}
+
+export type RegistrationListItem = ReturnType<typeof serializeRegistrationListItem>;
+
+/** Ringkasan seluruh pendaftar event, tidak terpengaruh filter, pencarian, maupun halaman. */
+export interface RegistrationSummary {
+    total: number;
+    attended: number;
+    telegram_linked: number;
+    telegram_pending: number;
+}
+
+export interface RegistrationListResult extends Paginated<RegistrationListItem> {
+    summary: RegistrationSummary;
+}
+
+export interface RegistrationListRepository {
+    findEventExists(eventId: string): Promise<boolean>;
+    countRegistrations(where: Prisma.RegistrationWhereInput): Promise<number>;
+    findRegistrations(args: {
+        where: Prisma.RegistrationWhereInput;
+        skip: number;
+        take: number;
+    }): Promise<RegistrationListRecord[]>;
+    countSummary(eventId: string): Promise<RegistrationSummary>;
+}
+
+const defaultRegistrationListRepository: RegistrationListRepository = {
+    async findEventExists(eventId) {
+        const event = await prisma.event.findUnique({
+            where: { id: eventId },
+            select: { id: true },
+        });
+        return event !== null;
+    },
+
+    countRegistrations(where) {
+        return prisma.registration.count({ where });
+    },
+
+    findRegistrations({ where, skip, take }) {
+        return prisma.registration.findMany({
+            where,
+            include: {
+                ...registrationTelegramLinkInclude,
+                // Relasi 1-1 (Attendance.registrationId unik), ikut dalam query yang sama: tanpa N+1.
+                attendance: { select: { isAttended: true, attendedAt: true } },
+            },
+            // `id` sebagai tie-breaker agar urutan antar-halaman stabil saat registeredAt sama.
+            orderBy: [{ registeredAt: "desc" }, { id: "asc" }],
+            skip,
+            take,
+        });
+    },
+
+    async countSummary(eventId) {
+        const [total, attended, telegramLinked, telegramPending] = await Promise.all([
+            prisma.registration.count({ where: { eventId } }),
+            prisma.registration.count({
+                where: { eventId, attendance: { is: { isAttended: true } } },
+            }),
+            prisma.registration.count({ where: { eventId, telegramLink: { isNot: null } } }),
+            prisma.registration.count({
+                where: { eventId, telegramOptIn: true, telegramLink: { is: null } },
+            }),
+        ]);
+        return {
+            total,
+            attended,
+            telegram_linked: telegramLinked,
+            telegram_pending: telegramPending,
+        };
+    },
+};
 
 /** Bentuk respons POST pendaftaran: satu-satunya tempat token & deep link dikirim, yaitu ke pendaftar sendiri. */
 export function serializeCreatedRegistration(reg: RegistrationRecord) {
@@ -134,17 +236,16 @@ export async function createRegistration(eventId: string, input: CreateRegistrat
     }
 }
 
-export async function listRegistrationsByEvent(eventId: string, query: ListRegistrationsQuery) {
-    const event = await prisma.event.findUnique({
-        where: { id: eventId },
-        select: { id: true },
-    });
-
-    if (!event) {
-        throw new AppError(errors.EVENT_NOT_FOUND);
-    }
-
+/**
+ * Susun filter daftar pendaftar. Kondisi OR (pencarian & status belum hadir) digabung lewat AND
+ * agar tidak saling menimpa.
+ */
+export function buildRegistrationListWhere(
+    eventId: string,
+    query: Omit<ListRegistrationsQuery, keyof PaginationQuery>,
+): Prisma.RegistrationWhereInput {
     const where: Prisma.RegistrationWhereInput = { eventId };
+    const and: Prisma.RegistrationWhereInput[] = [];
 
     if (typeof query.telegram_opt_in === "boolean") {
         where.telegramOptIn = query.telegram_opt_in;
@@ -152,24 +253,53 @@ export async function listRegistrationsByEvent(eventId: string, query: ListRegis
 
     if (query.search && query.search.trim().length > 0) {
         const keyword = query.search.trim();
-        where.OR = [
-            { userName: { contains: keyword, mode: "insensitive" } },
-            { userContact: { contains: keyword, mode: "insensitive" } },
-        ];
+        and.push({
+            OR: [
+                { userName: { contains: keyword, mode: "insensitive" } },
+                { userContact: { contains: keyword, mode: "insensitive" } },
+            ],
+        });
     }
 
-    const [totalItems, registrations] = await Promise.all([
-        prisma.registration.count({ where }),
-        prisma.registration.findMany({
-            where,
-            include: registrationTelegramLinkInclude,
-            // `id` sebagai tie-breaker agar urutan antar-halaman stabil saat registeredAt sama.
-            orderBy: [{ registeredAt: "desc" }, { id: "asc" }],
-            ...toSkipTake(query),
-        }),
+    if (query.is_attended === true) {
+        where.attendance = { is: { isAttended: true } };
+    } else if (query.is_attended === false) {
+        // Baris Attendance baru dibuat saat check-in pertama, jadi "belum hadir" mencakup
+        // pendaftar tanpa baris Attendance maupun yang check-in-nya dibatalkan.
+        and.push({
+            OR: [{ attendance: { is: null } }, { attendance: { is: { isAttended: false } } }],
+        });
+    }
+
+    if (and.length > 0) {
+        where.AND = and;
+    }
+
+    return where;
+}
+
+export async function listRegistrationsByEvent(
+    eventId: string,
+    query: ListRegistrationsQuery,
+    repo: RegistrationListRepository = defaultRegistrationListRepository,
+): Promise<RegistrationListResult> {
+    const exists = await repo.findEventExists(eventId);
+    if (!exists) {
+        throw new AppError(errors.EVENT_NOT_FOUND);
+    }
+
+    const where = buildRegistrationListWhere(eventId, query);
+
+    const [totalItems, registrations, summary] = await Promise.all([
+        repo.countRegistrations(where),
+        repo.findRegistrations({ where, ...toSkipTake(query) }),
+        repo.countSummary(eventId),
     ]);
 
-    return paginate(registrations.map(serializeRegistration), query, totalItems);
+    return {
+        ...paginate(registrations.map(serializeRegistrationListItem), query, totalItems),
+        summary,
+    };
 }
 
 export async function getRegistrationById(eventId: string, registrationId: string) {
