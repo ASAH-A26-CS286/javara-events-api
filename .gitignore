@@ -150,3 +150,9 @@ vite.config.ts.timestamp-*
 
 # Seed CSV data
 prisma/seed-data/*.csv
+
+# Local agent skill directories
+.agents/
+.claude/
+.cursor/
+.devin/
