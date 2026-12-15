@@ -168,7 +168,7 @@ const defaultDeps: PromoDraftDeps = {
     generateId: () => crypto.randomUUID(),
 };
 
-/** Hitung rentang hari WIB (UTC+7) dalam UTC untuk batas 10 draft/event/hari (api-contract §4.1a). */
+/** Hitung rentang hari WIB (UTC+7) dalam UTC untuk batas 10 draft/event/hari. */
 export function getWibDayRangeUtc(now: Date = new Date()): { start: Date; end: Date } {
     const wibMs = now.getTime() + WIB_OFFSET_MS;
     const wibDayStartMs = Math.floor(wibMs / DAY_MS) * DAY_MS;
@@ -464,7 +464,7 @@ export async function generatePromoDraftForEvent(
         ),
     ]);
 
-    // Caption wajib ada (api-contract §4.1a step 3): bila gagal, draft tidak disimpan & gambar dibuang.
+    // Caption wajib ada: bila gagal, draft tidak disimpan & gambar dibuang.
     if (captionResult.status === "rejected") {
         if (captionResult.reason instanceof AppError) {
             throw captionResult.reason;

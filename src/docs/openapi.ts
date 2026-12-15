@@ -67,26 +67,26 @@ export const openApiSpec: JsonObject = {
         {
             name: "Promo Drafts",
             description:
-                "Pengelolaan riwayat draft promosi AI, upload PNG 4:5 & 9:16 ke GCS, signed URL, dan retry gambar (WBS 4.4.3–4.5.5)",
+                "Pengelolaan riwayat draft promosi AI, upload PNG 4:5 & 9:16 ke GCS, signed URL, dan retry gambar",
         },
         {
             name: "Chat",
-            description: "Kanal chatbot publik Tanya Javara untuk widget web (WBS 4.8.1)",
+            description: "Kanal chatbot publik Tanya Javara untuk widget web",
         },
         {
             name: "Telegram",
             description:
-                "Webhook bot Telegram untuk /start, /stop, balasan feedback H+1, dan penerusan pesan ke chatbot Tanya Javara (WBS 4.7.2, 4.7.5–4.7.6, 4.7.9)",
+                "Webhook bot Telegram untuk /start, /stop, balasan feedback H+1, dan penerusan pesan ke chatbot Tanya Javara",
         },
         {
             name: "Internal Jobs",
             description:
-                "Endpoint internal terjadwal (Cloud Scheduler) untuk pengingat H-1 dan permintaan feedback H+1 (WBS 4.7.7–4.7.8)",
+                "Endpoint internal terjadwal (Cloud Scheduler) untuk pengingat H-1 dan permintaan feedback H+1",
         },
         {
             name: "Dashboard & Feedbacks",
             description:
-                "Agregasi metrik performa event dan daftar sentimen feedback peserta untuk admin (WBS 4.6.1–4.6.2)",
+                "Agregasi metrik performa event dan daftar sentimen feedback peserta untuk admin",
         },
     ],
     components: {

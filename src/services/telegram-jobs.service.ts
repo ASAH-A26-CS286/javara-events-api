@@ -264,7 +264,7 @@ async function defaultMarkFeedbackRequested(args: {
 }
 
 /**
- * Job harian pengingat H-1 (WBS 4.7.7):
+ * Job harian pengingat H-1:
  * Mengirim pengingat ke peserta yang opt-in & tertaut untuk event besok (WIB).
  * Idempoten (reminded_at != null dilewati) dan tahan kegagalan satu akun (mis. 403 bot diblokir).
  */
@@ -324,7 +324,7 @@ export async function runReminderH1Job(
 }
 
 /**
- * Job harian permintaan feedback H+1 (WBS 4.7.8):
+ * Job harian permintaan feedback H+1:
  * Mengirim permintaan ulasan HANYA ke peserta yang hadir (is_attended = true) pada event kemarin (WIB),
  * menandai awaiting_feedback = true selama 48 jam, idempoten, dan tahan error per peserta.
  */

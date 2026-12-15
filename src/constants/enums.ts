@@ -15,7 +15,7 @@ export const CHAT_CHANNELS = Object.values(ChatChannel);
 
 /**
  * Enums that are not stored as database enums, but whose values are
- * defined by the api-contract (v1.2). Do not change these values without
+ * defined by the API contract. Do not change these values without
  * agreeing on it in the contract first.
  */
 

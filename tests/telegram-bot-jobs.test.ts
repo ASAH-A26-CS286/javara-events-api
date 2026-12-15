@@ -105,8 +105,8 @@ void describe("WIB date offset & display helpers", () => {
     });
 });
 
-void describe("Telegram webhook chatbot & admin escalation (WBS 4.7.5 & 4.7.6)", () => {
-    void it("forwards free-text messages to AI /chat with registered_events and saves channel=telegram chat_log (TC-CHAT-05)", async () => {
+void describe("Telegram webhook chatbot & admin escalation", () => {
+    void it("forwards free-text messages to AI /chat with registered_events and saves channel=telegram chat_log", async () => {
         let capturedPayload: AiChatRequest | null = null;
         const sentMessages: Array<{ chatId: string; text: string }> = [];
         const savedLogs: ChatLogCreateInput[] = [];
@@ -198,7 +198,7 @@ void describe("Telegram webhook chatbot & admin escalation (WBS 4.7.5 & 4.7.6)",
         assert.equal(savedLogs[0]?.errorCode, null);
     });
 
-    void it("forwards message + display name to admin group when escalate_to_admin=true (TC-CHAT-06)", async () => {
+    void it("forwards message + display name to admin group when escalate_to_admin=true", async () => {
         const sentMessages: Array<{ chatId: string; text: string }> = [];
 
         const result = await processTelegramWebhook(
@@ -248,7 +248,7 @@ void describe("Telegram webhook chatbot & admin escalation (WBS 4.7.5 & 4.7.6)",
         assert.equal(sentMessages[1]?.chatId, "777");
     });
 
-    void it("sends standard busy fallback reply and logs error_code when AI /chat fails (§4.1e)", async () => {
+    void it("sends standard busy fallback reply and logs error_code when AI /chat fails", async () => {
         const sentMessages: Array<{ chatId: string; text: string }> = [];
         const savedLogs: ChatLogCreateInput[] = [];
 
@@ -414,7 +414,7 @@ void describe("Telegram webhook abuse guards", () => {
     });
 });
 
-void describe("Telegram webhook H+1 feedback capture (WBS 4.7.9 — TC-FDB-02 & TC-FDB-04)", () => {
+void describe("Telegram webhook H+1 feedback capture", () => {
     void it("records feedback within 48h window, classifies sentiment, skips chatbot, then resumes chatbot on next message", async () => {
         const now = new Date("2026-12-09T04:00:00.000Z");
         let awaitingLink: AwaitingFeedbackLinkRecord | null = {
@@ -510,7 +510,7 @@ void describe("Telegram webhook H+1 feedback capture (WBS 4.7.9 — TC-FDB-02 & 
         assert.equal(savedFeedbacks[0]?.sentiment, Sentiment.positive);
         assert.match(sentMessages[0]?.text ?? "", /Terima kasih atas ulasan Anda/);
 
-        // Pesan 2 (TC-FDB-04): setelah feedback tercatat, pesan berikutnya masuk chatbot biasa
+        // Pesan 2: setelah feedback tercatat, pesan berikutnya masuk chatbot biasa
         const secondRes = await processTelegramWebhook(
             {
                 update_id: 202,
@@ -589,8 +589,8 @@ void describe("Telegram webhook H+1 feedback capture (WBS 4.7.9 — TC-FDB-02 & 
     });
 });
 
-void describe("Internal scheduler jobs (WBS 4.7.7 & 4.7.8 — TC-REM-01..03 & TC-FDB-01)", () => {
-    void it("runs reminder-h1 idempotently and continues batch when one user blocks the bot (TC-REM-01 & TC-REM-03)", async () => {
+void describe("Internal scheduler jobs", () => {
+    void it("runs reminder-h1 idempotently and continues batch when one user blocks the bot", async () => {
         const now = new Date("2026-12-09T02:00:00.000Z"); // 09:00 WIB 9 Des -> target 10 Des
         const reminded = new Set<string>();
         const allCandidates: ReminderCandidate[] = [
@@ -655,7 +655,7 @@ void describe("Internal scheduler jobs (WBS 4.7.7 & 4.7.8 — TC-REM-01..03 & TC
         assert.deepEqual(sentChatIds, ["222"]);
     });
 
-    void it("runs feedback-h1 idempotently and sets 48h awaitingFeedback window (TC-FDB-01)", async () => {
+    void it("runs feedback-h1 idempotently and sets 48h awaitingFeedback window", async () => {
         const now = new Date("2026-12-10T02:00:00.000Z"); // 09:00 WIB 10 Des -> target kemarin 9 Des
         const requested = new Set<string>();
         const markedWindows: Array<{ regId: string; expiresAt: Date }> = [];

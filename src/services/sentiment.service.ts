@@ -183,7 +183,7 @@ function extractAiErrorInfo(parsedBody: unknown): {
     return { code, details: envelope.error?.details ?? null };
 }
 
-/** Trim teks feedback dan pangkas aman ke maks 1.000 karakter sesuai api-contract §2.3. */
+/** Trim teks feedback dan pangkas aman ke maks 1.000 karakter sesuai API contract. */
 export function normalizeSentimentText(rawText: string): string {
     const trimmed = rawText.trim();
     if (trimmed.length <= MAX_SENTIMENT_TEXT_LENGTH) {
@@ -297,7 +297,7 @@ async function postSentimentEndpoint<TResponse>(
 
 /**
  * Memanggil POST /predict-sentiment di javara-events-ai (timeout 5 detik)
- * dengan 1x retry otomatis khusus untuk 502/504 sesuai api-contract §2.0d & §2.3.
+ * dengan 1x retry otomatis khusus untuk 502/504 sesuai API contract.
  */
 export async function requestPredictSentiment(
     payload: PredictSentimentRequest,
@@ -342,7 +342,7 @@ export async function requestPredictSentiment(
 }
 
 /**
- * Pembungkus aman untuk webhook feedback H+1 (§2.3):
+ * Pembungkus aman untuk webhook feedback H+1:
  * Tidak pernah melempar error ke peserta; jika klasifikasi gagal setelah retry,
  * mengembalikan sentiment=null & confidence=null untuk diproses ulang oleh backfill.
  */
@@ -475,7 +475,7 @@ async function defaultUpdateFeedbackSentiment(args: {
 
 /**
  * Backfill klasifikasi sentimen ke tabel feedbacks menggunakan POST /predict-sentiment/batch
- * (WBS 4.4.1). Secara bawaan idempoten (hanya memproses sentiment = null); gunakan force=true
+ * Secara bawaan idempoten (hanya memproses sentiment = null); gunakan force=true
  * saat mengganti hasil model lama/mock dengan model produksi terbaru.
  */
 export async function backfillFeedbackSentiments(

@@ -173,7 +173,7 @@ function isValidAiChatResponse(value: unknown): value is AiChatResponse {
 
 /**
  * Klien reusable untuk memanggil POST /chat pada javara-events-ai
- * sesuai kontrak §2.0, §2.6, dan pemetaan error §5.2.
+ * sesuai API contract, termasuk pemetaan kode error-nya.
  */
 export async function requestAiChat(
     payload: AiChatRequest,

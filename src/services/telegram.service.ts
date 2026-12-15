@@ -605,7 +605,7 @@ export async function processTelegramWebhook(
         return { ignored: true, reason: "empty_text" };
     }
 
-    // 1. Cek apakah peserta sedang dalam jendela balasan feedback H+1 (48 jam — WBS 4.7.9)
+    // 1. Cek apakah peserta sedang dalam jendela balasan feedback H+1 (48 jam)
     const findAwaitingFeedbackLinks =
         deps.findAwaitingFeedbackLinks ?? defaultFindAwaitingFeedbackLinks;
     const clearAwaitingFeedbackLinks =
