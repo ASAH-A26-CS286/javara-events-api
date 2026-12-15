@@ -2,8 +2,9 @@ import { Event, Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { EventStatus, LocationType } from "../constants/enums";
 import { AppError, errors } from "../constants/errors";
+import { PaginationQuery, paginate, toSkipTake } from "../lib/pagination";
 
-export interface ListEventsFilter {
+export interface ListEventsFilter extends PaginationQuery {
     status?: EventStatus;
     location_type?: LocationType;
     theme?: string;
@@ -80,13 +81,18 @@ export async function listEvents(filter: ListEventsFilter) {
         };
     }
 
-    const events = await prisma.event.findMany({
-        where,
-        include: eventRegistrationCountInclude,
-        orderBy: { scheduledAt: "asc" },
-    });
+    const [totalItems, events] = await Promise.all([
+        prisma.event.count({ where }),
+        prisma.event.findMany({
+            where,
+            include: eventRegistrationCountInclude,
+            // `id` sebagai tie-breaker agar urutan antar-halaman stabil saat scheduledAt sama.
+            orderBy: [{ scheduledAt: "asc" }, { id: "asc" }],
+            ...toSkipTake(filter),
+        }),
+    ]);
 
-    return events.map(serializeEvent);
+    return paginate(events.map(serializeEvent), filter, totalItems);
 }
 
 export async function getEventById(eventId: string) {

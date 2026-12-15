@@ -5,6 +5,7 @@ import {
     SENTIMENT_FILTERS,
     SentimentFilter,
 } from "../constants/enums";
+import { PaginationQuery, paginationQueryKeys } from "../lib/pagination";
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -81,11 +82,9 @@ export const dashboardSummaryQuerySchema = Joi.object<DashboardSummaryQuery>({
     collaborator: Joi.string().trim().min(1).max(200).optional(),
 });
 
-export interface ListFeedbacksQuery {
+export interface ListFeedbacksQuery extends PaginationQuery {
     event_id?: string;
     sentiment?: SentimentFilter;
-    limit: number;
-    page: number;
 }
 
 export const listFeedbacksQuerySchema = Joi.object<ListFeedbacksQuery>({
@@ -93,20 +92,16 @@ export const listFeedbacksQuerySchema = Joi.object<ListFeedbacksQuery>({
     sentiment: Joi.string()
         .valid(...SENTIMENT_FILTERS)
         .optional(),
-    limit: Joi.number().integer().min(1).max(100).default(20).optional(),
-    page: Joi.number().integer().min(1).max(10000).default(1).optional(),
+    ...paginationQueryKeys,
 });
 
-export interface ListEventFeedbacksQuery {
+export interface ListEventFeedbacksQuery extends PaginationQuery {
     sentiment?: SentimentFilter;
-    limit: number;
-    page: number;
 }
 
 export const listEventFeedbacksQuerySchema = Joi.object<ListEventFeedbacksQuery>({
     sentiment: Joi.string()
         .valid(...SENTIMENT_FILTERS)
         .optional(),
-    limit: Joi.number().integer().min(1).max(100).default(20).optional(),
-    page: Joi.number().integer().min(1).max(10000).default(1).optional(),
+    ...paginationQueryKeys,
 });

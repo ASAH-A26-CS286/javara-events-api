@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { EventStatus } from "../constants/enums";
 import { AppError, errors } from "../constants/errors";
+import { PaginationQuery, paginate, toSkipTake } from "../lib/pagination";
 
 export interface RecordAttendanceInput {
     registration_id: string;
@@ -14,7 +15,7 @@ export interface UpdateAttendanceInput {
     marked_by?: string | null;
 }
 
-export interface ListAttendancesQuery {
+export interface ListAttendancesQuery extends PaginationQuery {
     is_attended?: boolean;
     search?: string;
 }
@@ -171,15 +172,19 @@ export async function listAttendancesByEvent(eventId: string, query: ListAttenda
         };
     }
 
-    const attendances = await prisma.attendance.findMany({
-        where,
-        orderBy: [{ attendedAt: { sort: "desc", nulls: "last" } }, { id: "asc" }],
-        include: {
-            registration: { select: registrationSelect },
-        },
-    });
+    const [totalItems, attendances] = await Promise.all([
+        prisma.attendance.count({ where }),
+        prisma.attendance.findMany({
+            where,
+            orderBy: [{ attendedAt: { sort: "desc", nulls: "last" } }, { id: "asc" }],
+            include: {
+                registration: { select: registrationSelect },
+            },
+            ...toSkipTake(query),
+        }),
+    ]);
 
-    return attendances.map(serializeAttendance);
+    return paginate(attendances.map(serializeAttendance), query, totalItems);
 }
 
 export async function getAttendanceByRegistrationId(eventId: string, registrationId: string) {

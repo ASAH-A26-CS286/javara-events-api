@@ -120,6 +120,7 @@ function makeDeps(overrides: Partial<PromoDraftDeps> = {}): PromoDraftDeps {
                 requestId: data.requestId ?? null,
                 createdBy: data.createdBy ?? null,
             }),
+        countDraftsByEvent: async () => 0,
         listDraftsByEvent: async () => [],
         findDraftById: async () => null,
         updateDraft: async (id, data) =>
@@ -389,6 +390,7 @@ void describe("list, edit caption, download signed URL, and retry-image", () => 
     void it("lists history with fresh signed URLs and edits caption while preserving caption_original", async () => {
         const existing = makeDraftRecord({ captionOriginal: "Asli AI", caption: "Asli AI" });
         const deps = makeDeps({
+            countDraftsByEvent: async () => 1,
             listDraftsByEvent: async () => [existing],
             findDraftById: async (id) => (id === existing.id ? existing : null),
             updateDraft: async (_id, data) =>
@@ -398,9 +400,15 @@ void describe("list, edit caption, download signed URL, and retry-image", () => 
                 }),
         });
 
-        const history = await listPromoDraftsByEvent(sampleEvent.id, deps);
-        assert.equal(history.length, 1);
-        assert.ok(history[0].images[0].signed_url?.includes("drf_001-4x5.png"));
+        const history = await listPromoDraftsByEvent(sampleEvent.id, { page: 1, limit: 20 }, deps);
+        assert.equal(history.items.length, 1);
+        assert.deepEqual(history.pagination, {
+            page: 1,
+            limit: 20,
+            total_items: 1,
+            total_pages: 1,
+        });
+        assert.ok(history.items[0].images[0].signed_url?.includes("drf_001-4x5.png"));
 
         const updated = await updatePromoDraftCaption(existing.id, "  Caption baru admin  ", deps);
         assert.equal(updated.caption, "Caption baru admin");

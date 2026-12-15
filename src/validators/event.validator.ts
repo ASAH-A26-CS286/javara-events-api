@@ -1,5 +1,6 @@
 import Joi from "joi";
 import { EVENT_STATUSES, EventStatus, LOCATION_TYPES } from "../constants/enums";
+import { paginationQueryKeys } from "../lib/pagination";
 
 export const eventIdParamSchema = Joi.object({
     eventId: Joi.string().trim().min(1).max(100).required(),
@@ -13,6 +14,7 @@ export const listEventsQuerySchema = Joi.object({
         .valid(...LOCATION_TYPES)
         .optional(),
     theme: Joi.string().trim().min(1).max(120).optional(),
+    ...paginationQueryKeys,
 });
 
 export const createEventSchema = Joi.object({

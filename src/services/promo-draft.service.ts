@@ -3,6 +3,7 @@ import { Prisma, PromoDraft } from "@prisma/client";
 import { env } from "../config/env";
 import { ImageStatus, LocationType } from "../constants/enums";
 import { AppError, ErrorCode, errors } from "../constants/errors";
+import { Paginated, PaginationQuery, paginate, toSkipTake } from "../lib/pagination";
 import { prisma } from "../lib/prisma";
 import {
     buildPromoImagePath,
@@ -87,7 +88,11 @@ export interface PromoDraftDeps {
     countDraftsInRange: (eventId: string, start: Date, end: Date) => Promise<number>;
     findLatestDraftAttempt: (eventId: string) => Promise<number>;
     createDraft: (data: Prisma.PromoDraftUncheckedCreateInput) => Promise<PromoDraft>;
-    listDraftsByEvent: (eventId: string) => Promise<PromoDraft[]>;
+    countDraftsByEvent: (eventId: string) => Promise<number>;
+    listDraftsByEvent: (
+        eventId: string,
+        page: { skip: number; take: number },
+    ) => Promise<PromoDraft[]>;
     findDraftById: (draftId: string) => Promise<PromoDraft | null>;
     updateDraft: (
         draftId: string,
@@ -153,10 +158,14 @@ const defaultDeps: PromoDraftDeps = {
         return latest?.attempt ?? 0;
     },
     createDraft: (data) => prisma.promoDraft.create({ data }),
-    listDraftsByEvent: (eventId) =>
+    countDraftsByEvent: (eventId) => prisma.promoDraft.count({ where: { eventId } }),
+    listDraftsByEvent: (eventId, { skip, take }) =>
         prisma.promoDraft.findMany({
             where: { eventId },
-            orderBy: [{ attempt: "desc" }, { createdAt: "desc" }],
+            // `id` sebagai tie-breaker agar urutan antar-halaman stabil.
+            orderBy: [{ attempt: "desc" }, { createdAt: "desc" }, { id: "asc" }],
+            skip,
+            take,
         }),
     findDraftById: (draftId) => prisma.promoDraft.findUnique({ where: { id: draftId } }),
     updateDraft: (draftId, data) => prisma.promoDraft.update({ where: { id: draftId }, data }),
@@ -531,15 +540,21 @@ export async function generatePromoDraftForEvent(
 
 export async function listPromoDraftsByEvent(
     eventId: string,
+    query: PaginationQuery,
     deps: PromoDraftDeps = defaultDeps,
-): Promise<PromoDraftResponse[]> {
+): Promise<Paginated<PromoDraftResponse>> {
     const event = await deps.findEventById(eventId);
     if (!event) {
         throw new AppError(errors.EVENT_NOT_FOUND);
     }
 
-    const drafts = await deps.listDraftsByEvent(event.id);
-    return Promise.all(drafts.map((draft) => serializePromoDraft(draft, deps)));
+    const [totalItems, drafts] = await Promise.all([
+        deps.countDraftsByEvent(event.id),
+        deps.listDraftsByEvent(event.id, toSkipTake(query)),
+    ]);
+    // Signed URL hanya dibuat untuk draft di halaman ini, bukan seluruh riwayat.
+    const items = await Promise.all(drafts.map((draft) => serializePromoDraft(draft, deps)));
+    return paginate(items, query, totalItems);
 }
 
 export async function updatePromoDraftCaption(

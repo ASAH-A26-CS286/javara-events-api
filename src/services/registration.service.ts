@@ -4,6 +4,7 @@ import { prisma } from "../lib/prisma";
 import { env } from "../config/env";
 import { EventStatus } from "../constants/enums";
 import { AppError, errors } from "../constants/errors";
+import { PaginationQuery, paginate, toSkipTake } from "../lib/pagination";
 
 export interface CreateRegistrationInput {
     user_name: string;
@@ -11,7 +12,7 @@ export interface CreateRegistrationInput {
     telegram_opt_in: boolean;
 }
 
-export interface ListRegistrationsQuery {
+export interface ListRegistrationsQuery extends PaginationQuery {
     search?: string;
     telegram_opt_in?: boolean;
 }
@@ -157,13 +158,18 @@ export async function listRegistrationsByEvent(eventId: string, query: ListRegis
         ];
     }
 
-    const registrations = await prisma.registration.findMany({
-        where,
-        include: registrationTelegramLinkInclude,
-        orderBy: { registeredAt: "desc" },
-    });
+    const [totalItems, registrations] = await Promise.all([
+        prisma.registration.count({ where }),
+        prisma.registration.findMany({
+            where,
+            include: registrationTelegramLinkInclude,
+            // `id` sebagai tie-breaker agar urutan antar-halaman stabil saat registeredAt sama.
+            orderBy: [{ registeredAt: "desc" }, { id: "asc" }],
+            ...toSkipTake(query),
+        }),
+    ]);
 
-    return registrations.map(serializeRegistration);
+    return paginate(registrations.map(serializeRegistration), query, totalItems);
 }
 
 export async function getRegistrationById(eventId: string, registrationId: string) {
