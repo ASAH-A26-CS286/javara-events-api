@@ -3,7 +3,7 @@ import { afterEach, describe, it } from "node:test";
 import { openApiSpec } from "../src/docs/openapi";
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || "test-jwt-secret-for-telegram-registration";
-process.env.TELEGRAM_BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME || "javara_events_bot";
+process.env.TELEGRAM_BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME || "javara_events_a26_bot";
 
 const baseRegistration = {
     id: "reg_001",
