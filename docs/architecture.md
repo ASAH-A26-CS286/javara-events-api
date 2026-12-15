@@ -1,7 +1,7 @@
 # Arsitektur Sistem & Skema Database — Javara Events
 
-> Dokumen ini memenuhi **WBS 12.1.1** (_Arsitektur sistem dan skema database_) untuk Capstone Asah 2026 Tim **A26-CS286**.
-> Selaras dengan Kontrak API `v1.2`, skema aktual [prisma/schema.prisma](../prisma/schema.prisma), dan peta infrastruktur `javara-events-pm/aktual/infra-gcp.md`.
+> Dokumen ini menjelaskan arsitektur sistem dan skema database **Javara Events** untuk Capstone Asah 2026 Tim **A26-CS286**.
+> Selaras dengan Kontrak API, skema aktual [prisma/schema.prisma](../prisma/schema.prisma), dan peta infrastruktur `javara-events-pm/aktual/infra-gcp.md`.
 
 ---
 

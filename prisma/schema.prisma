@@ -7,7 +7,7 @@ datasource db {
 }
 
 // ==========================================
-// ENUMS (snake_case selaras api-contract v1.1)
+// ENUMS (snake_case selaras API contract)
 // ==========================================
 
 enum LocationType {
@@ -40,7 +40,7 @@ enum ChatChannel {
 }
 
 // ==========================================
-// 8 TABEL DATABASE (WBS 4.1.2)
+// 8 TABEL DATABASE
 // ==========================================
 
 // 1. Tabel Events
@@ -88,7 +88,7 @@ model Registration {
   feedback     Feedback?
   telegramLink TelegramLink?
 
-  // Cegah pendaftaran ganda pada event yang sama (WBS 4.2.2 & Data Contract 1.1.4)
+  // Cegah pendaftaran ganda pada event yang sama (selaras data contract)
   @@unique([eventId, userContact])
   @@index([eventId])
   @@map("registrations")
@@ -127,7 +127,7 @@ model Feedback {
   @@map("feedbacks")
 }
 
-// 5. Tabel PromoDrafts (Riwayat Generator Konten Promosi — selaras api-contract §4.1c)
+// 5. Tabel PromoDrafts (Riwayat Generator Konten Promosi — selaras API contract)
 model PromoDraft {
   id                  String  @id @default(uuid())
   eventId             String  @map("event_id")
@@ -167,7 +167,7 @@ model PromoDraft {
   @@map("promo_drafts")
 }
 
-// 6. Tabel Admins (Autentikasi Admin — WBS 4.3.1)
+// 6. Tabel Admins (Autentikasi Admin)
 model Admin {
   id           String   @id @default(uuid())
   email        String   @unique
@@ -198,7 +198,7 @@ model TelegramLink {
   @@map("telegram_links")
 }
 
-// 8. Tabel ChatLogs (Riwayat Percakapan Widget Web & Telegram — selaras api-contract §4.1f)
+// 8. Tabel ChatLogs (Riwayat Percakapan Widget Web & Telegram — selaras API contract)
 model ChatLog {
   id              String      @id @default(uuid())
   channel         ChatChannel

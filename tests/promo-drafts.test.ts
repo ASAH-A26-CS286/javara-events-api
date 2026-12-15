@@ -188,7 +188,7 @@ function makeDeps(overrides: Partial<PromoDraftDeps> = {}): PromoDraftDeps {
     };
 }
 
-void describe("storage PNG validation helpers (WBS 4.5.5)", () => {
+void describe("storage PNG validation helpers", () => {
     void it("reads PNG IHDR dimensions and validates exact 4:5 and 9:16 sizes", () => {
         const png4x5 = makeMinimalPng(1080, 1350);
         const png9x16 = makeMinimalPng(1080, 1920);
@@ -234,7 +234,7 @@ void describe("getWibDayRangeUtc", () => {
     });
 });
 
-void describe("generatePromoDraftForEvent (WBS 4.4.3, 4.4.4, 4.5.2-4.5.5)", () => {
+void describe("generatePromoDraftForEvent", () => {
     void it("generates caption & 4:5/9:16 images in parallel, uploads to GCS, saves draft, and returns signed URLs", async () => {
         const uploadedPaths: string[] = [];
         let savedInput: Prisma.PromoDraftUncheckedCreateInput | null = null;

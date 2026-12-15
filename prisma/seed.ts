@@ -97,7 +97,7 @@ function parseOptionalDate(raw: string): Date | null {
 }
 
 async function main(prisma: PrismaClient) {
-    console.log("Mulai seeding data sintetis Javara Events (v1.2)...");
+    console.log("Mulai seeding data sintetis Javara Events...");
 
     // 1. Events
     const eventsRows = readCsv<{

@@ -183,7 +183,7 @@ void describe("createChatRateLimiter middleware", async () => {
     });
 });
 
-void describe("requestAiChat error mapping (api-contract §5.2)", async () => {
+void describe("requestAiChat error mapping", async () => {
     const samplePayload: AiChatRequest = {
         message: "Halo",
         channel: ChatChannel.web,

@@ -1,6 +1,6 @@
 # javara-events-api
 
-Back-End REST API (`v1.2`) untuk platform manajemen event, pendaftaran peserta, generator konten promosi AI, chatbot multi-kanal, pengingat & feedback Telegram, serta analitik dashboard **Javara Events**.
+Back-End REST API untuk platform manajemen event, pendaftaran peserta, generator konten promosi AI, chatbot multi-kanal, pengingat & feedback Telegram, serta analitik dashboard **Javara Events**.
 
 > Bagian dari **Javara Events** (Capstone Asah 2026, Tim **A26-CS286**):
 > [web](https://github.com/ASAH-A26-CS286/javara-events-web) · [api](https://github.com/ASAH-A26-CS286/javara-events-api) · [ai](https://github.com/ASAH-A26-CS286/javara-events-ai) · [data](https://github.com/ASAH-A26-CS286/javara-events-data) · Live API: [Cloud Run](https://javara-events-api-625892590530.asia-southeast2.run.app/api/v1/health) · Swagger: [/api/v1/docs](https://javara-events-api-625892590530.asia-southeast2.run.app/api/v1/docs) · PIC: **Bardana (Back-End)**
@@ -9,7 +9,7 @@ Back-End REST API (`v1.2`) untuk platform manajemen event, pendaftaran peserta, 
 
 ## 1. Masalah & Solusi
 
-Pengelolaan event di Javara Store Kemang maupun lokasi mitra sebelumnya tersebar secara manual sehingga menyulitkan pencatatan pendaftar, presensi, pembuatan materi promosi, pengingat peserta, dan evaluasi pasca-event. `javara-events-api` menjadi tulang punggung terpusat berbasis Kontrak API `v1.2` yang menyimpan seluruh data operasional di PostgreSQL, mengorkestrasi layanan AI (`javara-events-ai`), mengelola aset poster di Google Cloud Storage, mengotomasi interaksi Bot Telegram, dan menyajikan metrik performa event bagi admin.
+Pengelolaan event di Javara Store Kemang maupun lokasi mitra sebelumnya tersebar secara manual sehingga menyulitkan pencatatan pendaftar, presensi, pembuatan materi promosi, pengingat peserta, dan evaluasi pasca-event. `javara-events-api` menjadi tulang punggung terpusat berbasis Kontrak API yang menyimpan seluruh data operasional di PostgreSQL, mengorkestrasi layanan AI (`javara-events-ai`), mengelola aset poster di Google Cloud Storage, mengotomasi interaksi Bot Telegram, dan menyajikan metrik performa event bagi admin.
 
 ---
 
@@ -91,7 +91,7 @@ Dokumentasi interaktif **OpenAPI 3 / Swagger UI** tersedia di:
 - **Lokal:** `http://localhost:3000/api/v1/docs` · JSON: `http://localhost:3000/api/v1/docs/openapi.json`
 - **Produksi (Cloud Run):** `https://javara-events-api-625892590530.asia-southeast2.run.app/api/v1/docs`
 
-### Ringkasan Endpoint API (`v1.2`)
+### Ringkasan Endpoint API
 
 | Grup              | Metode & Path                                                                              | Akses                     | Fungsi                                                                           |
 | :---------------- | :----------------------------------------------------------------------------------------- | :------------------------ | :------------------------------------------------------------------------------- |
@@ -192,7 +192,7 @@ Panduan operasional lengkap (least-privilege Service Account, daftar Secret Mana
 javara-events-api/
 ├── .github/workflows/ci.yml   # Pipeline CI (format, oxlint, typecheck, build)
 ├── docs/
-│   ├── architecture.md        # Arsitektur 8 komponen sistem & ERD 8 tabel (WBS 12.1.1)
+│   ├── architecture.md        # Arsitektur 8 komponen sistem & ERD 8 tabel
 │   └── deployment.md          # Panduan deploy & operasional Cloud Run
 ├── prisma/
 │   ├── migrations/            # Riwayat migrasi PostgreSQL
@@ -245,7 +245,7 @@ Seluruh data awal pada `prisma/seed-data/` berasal dari output bersih repository
 
 ## 10. Keterbatasan
 
-- **Data Sintetis (WBS 12.2.3):** Seluruh data awal event (320 event), pendaftaran, kehadiran, dan feedback yang di-seed ke database merupakan **data synthetic** yang disusun untuk kebutuhan pengembangan dan pengujian capstone. Angka pada dashboard performa, hasil klasifikasi sentimen, maupun temuan analitik **tidak dapat diklaim sebagai data operasional aktual Javara**.
+- **Data Sintetis:** Seluruh data awal event (320 event), pendaftaran, kehadiran, dan feedback yang di-seed ke database merupakan **data synthetic** yang disusun untuk kebutuhan pengembangan dan pengujian capstone. Angka pada dashboard performa, hasil klasifikasi sentimen, maupun temuan analitik **tidak dapat diklaim sebagai data operasional aktual Javara**.
 - **Sentimen Seed Awal:** Saat seeding awal (`npm run db:seed`), kolom `feedbacks.sentiment` sengaja diisi `null` agar diklasifikasikan oleh layanan model sentimen (`npm run db:backfill:sentiment`). Sebelum backfill dijalankan, `positive_feedback_rate` bernilai `null`.
 - **Rate Limiter In-Memory:** Pembatas laju untuk login, chat web, chat Telegram, dan generator promosi saat ini berjalan di memori proses. Cocok untuk skala demo/instance tunggal Cloud Run; untuk _scale-out_ multi-instance skala produksi, penyimpanan state rate limiter perlu dipindahkan ke Redis/Memorystore.
 - **Deploy Manual Terkendali:** CI otomatis sudah aktif di GitHub Actions, sedangkan CD ke Cloud Run belum diotomatiskan (masih dieksekusi manual melalui `gcloud` sesuai [docs/deployment.md](docs/deployment.md)).

@@ -300,7 +300,7 @@ void describe("getDashboardSummary service", () => {
         assert.equal(result.trends[1]?.attendance_rate, 0.8929);
         assert.equal(result.trends[1]?.positive_feedback_rate, 0.9);
 
-        // Events array includes agreed collaborator & status fields and v1.2 naming
+        // Events array includes agreed collaborator & status fields and contract field naming
         assert.equal(result.events.length, 2);
         assert.equal(result.events[0]?.id, "evt-nov");
         assert.equal(result.events[0]?.collaborator, null);

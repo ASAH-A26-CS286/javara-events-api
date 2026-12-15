@@ -34,7 +34,7 @@ void describe("normalizeSentimentText", () => {
     });
 });
 
-void describe("requestPredictSentiment (api-contract §2.0d & §2.3)", () => {
+void describe("requestPredictSentiment", () => {
     void it("sends X-API-Key & X-Request-Id and returns parsed sentiment", async () => {
         let capturedUrl = "";
         let capturedHeaders: Record<string, string> = {};
@@ -115,7 +115,7 @@ void describe("requestPredictSentiment (api-contract §2.0d & §2.3)", () => {
         assert.equal(res.data.sentiment, Sentiment.negative);
     });
 
-    void it("does not retry on 401/422/503 and maps error codes per §5.2", async () => {
+    void it("does not retry on 401/422/503 and maps error codes per API contract", async () => {
         let attempts503 = 0;
         await assert.rejects(
             () =>
