@@ -27,6 +27,18 @@ export const SentimentFilter = {
 export type SentimentFilter = (typeof SentimentFilter)[keyof typeof SentimentFilter];
 export const SENTIMENT_FILTERS = Object.values(SentimentFilter);
 
+/**
+ * Status Telegram pendaftar untuk tabel admin:
+ * linked = sudah tertaut (/start), pending = opt-in tetapi belum tertaut, none = tidak opt-in.
+ */
+export const TelegramStatus = {
+    linked: "linked",
+    pending: "pending",
+    none: "none",
+} as const;
+export type TelegramStatus = (typeof TelegramStatus)[keyof typeof TelegramStatus];
+export const TELEGRAM_STATUSES = Object.values(TelegramStatus);
+
 /** Promotional image ratios. */
 export const ImageRatio = {
     PORTRAIT_4_5: "4:5",

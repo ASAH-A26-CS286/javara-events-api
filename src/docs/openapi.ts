@@ -6,6 +6,7 @@ import {
     LOCATION_TYPES,
     SENTIMENTS,
     SENTIMENT_FILTERS,
+    TELEGRAM_STATUSES,
 } from "../constants/enums";
 import { ErrorCode } from "../constants/errors";
 import { DEFAULT_PAGE, DEFAULT_PAGE_LIMIT, MAX_PAGE, MAX_PAGE_LIMIT } from "../lib/pagination";
@@ -361,6 +362,62 @@ export const openApiSpec: JsonObject = {
                         nullable: true,
                     },
                     registered_at: { type: "string", format: "date-time" },
+                },
+            },
+            RegistrationListItem: {
+                description:
+                    "Item daftar pendaftar (admin): field Registration ditambah status hadir dan status Telegram.",
+                allOf: [
+                    { $ref: "#/components/schemas/Registration" },
+                    {
+                        type: "object",
+                        required: ["telegram_status", "is_attended", "attended_at"],
+                        properties: {
+                            telegram_status: {
+                                type: "string",
+                                enum: [...TELEGRAM_STATUSES],
+                                example: "pending",
+                                description:
+                                    "`linked` = sudah tertaut, `pending` = opt-in tetapi belum tertaut, `none` = tidak opt-in.",
+                            },
+                            is_attended: {
+                                type: "boolean",
+                                example: false,
+                                description:
+                                    "false juga untuk pendaftar yang belum pernah di-check-in (belum ada data kehadiran).",
+                            },
+                            attended_at: {
+                                type: "string",
+                                format: "date-time",
+                                nullable: true,
+                                example: null,
+                            },
+                        },
+                    },
+                ],
+            },
+            RegistrationSummary: {
+                type: "object",
+                description:
+                    "Ringkasan SELURUH pendaftar event; tidak terpengaruh is_attended, search, telegram_opt_in, maupun page/limit.",
+                required: ["total", "attended", "telegram_linked", "telegram_pending"],
+                properties: {
+                    total: { type: "integer", example: 24 },
+                    attended: { type: "integer", example: 8 },
+                    telegram_linked: { type: "integer", example: 14 },
+                    telegram_pending: { type: "integer", example: 5 },
+                },
+            },
+            RegistrationListData: {
+                type: "object",
+                required: ["items", "pagination", "summary"],
+                properties: {
+                    items: {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/RegistrationListItem" },
+                    },
+                    pagination: { $ref: "#/components/schemas/PaginationMeta" },
+                    summary: { $ref: "#/components/schemas/RegistrationSummary" },
                 },
             },
             RegistrationCreated: {
@@ -1207,13 +1264,19 @@ export const openApiSpec: JsonObject = {
                         in: "query",
                         schema: { type: "boolean" },
                     },
+                    {
+                        name: "is_attended",
+                        in: "query",
+                        description:
+                            "true = sudah hadir; false = belum hadir, termasuk pendaftar yang belum pernah di-check-in",
+                        schema: { type: "boolean" },
+                    },
                     ...paginationParams,
                 ],
                 responses: {
-                    200: successResponse(
-                        "Daftar pendaftaran berhasil diambil",
-                        paginatedData("#/components/schemas/Registration"),
-                    ),
+                    200: successResponse("Daftar pendaftaran berhasil diambil", {
+                        $ref: "#/components/schemas/RegistrationListData",
+                    }),
                     401: errorResponse("Autentikasi admin diperlukan"),
                     404: errorResponse("Event tidak ditemukan"),
                     422: errorResponse("Parameter query tidak valid"),

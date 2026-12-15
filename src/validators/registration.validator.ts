@@ -47,5 +47,8 @@ export const createRegistrationSchema = Joi.object({
 export const listRegistrationsQuerySchema = Joi.object({
     search: Joi.string().trim().max(100).allow("").optional(),
     telegram_opt_in: Joi.boolean().optional(),
+    is_attended: Joi.boolean().optional().messages({
+        "boolean.base": "is_attended harus berupa boolean (true/false)",
+    }),
     ...paginationQueryKeys,
 });
