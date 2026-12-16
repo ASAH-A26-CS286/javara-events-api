@@ -433,7 +433,7 @@ export const openApiSpec: JsonObject = {
                                 type: "string",
                                 nullable: true,
                                 example:
-                                    "https://t.me/javara_events_bot?start=31feca995525e84b519ad3f283b9f1bd",
+                                    "https://t.me/javara_events_a26_bot?start=31feca995525e84b519ad3f283b9f1bd",
                             },
                         },
                     },

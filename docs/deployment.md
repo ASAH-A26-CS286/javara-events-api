@@ -1,7 +1,7 @@
 # Panduan Deploy & Operasional Cloud Run — `javara-events-api`
 
 > Panduan operasional rinci untuk deploy `javara-events-api` ke Google Cloud Platform (`asah-a26-cs286`, region `asia-southeast2`).
-> Untuk ringkasan singkat dan pengembangan lokal, lihat [README.md](../README.md).
+> Untuk ringkasan singkat dan pengembangan lokal, lihat [README.md](../README.md). Untuk status aktual resource yang terpasang saat ini, lihat [javara-events-pm/aktual/infra-gcp.md](https://github.com/ASAH-A26-CS286/javara-events-pm/blob/main/aktual/infra-gcp.md).
 > **Aturan keamanan:** Jangan pernah menuliskan nilai secret, password, token bot, atau connection string produksi di dokumen atau repository.
 
 ---
@@ -26,19 +26,35 @@
 - **Project ID:** `asah-a26-cs286` · **Region:** `asia-southeast2` · **Registry:** `asia-southeast2-docker.pkg.dev/asah-a26-cs286/cloud-run-source-deploy`
 - **Service Account Runtime:** `javara-events-api@asah-a26-cs286.iam.gserviceaccount.com`
   - Izin minimal: `roles/secretmanager.secretAccessor` hanya pada secret yang diperlukan, `roles/storage.objectAdmin` hanya pada bucket `javara-events-content`, dan `roles/iam.serviceAccountTokenCreator` pada dirinya sendiri (untuk menandatangani Signed URL v4).
-- **Service Account Dev Lokal:** `javara-events-api-dev@asah-a26-cs286.iam.gserviceaccount.com` (dipakai lewat ADC _impersonation_ tanpa JSON key statis untuk menguji GCS pada bucket `javara-events-content-dev`).
+- **Service Account Dev Lokal:** `javara-events-api-dev@asah-a26-cs286.iam.gserviceaccount.com` (dipakai lewat ADC _impersonation_ tanpa JSON key statis untuk menguji GCS pada bucket `javara-events-content-dev`):
+  ```bash
+  gcloud auth application-default login \
+    --impersonate-service-account=javara-events-api-dev@asah-a26-cs286.iam.gserviceaccount.com
+  ```
 
 ### Daftar Secret di Secret Manager (Nama Saja)
 
-| Nama Secret GCP           | Dipetakan ke Env Var                           | Kegunaan                                         |
-| :------------------------ | :--------------------------------------------- | :----------------------------------------------- |
-| `database-url`            | `DATABASE_URL`                                 | Connection string Neon PostgreSQL (TLS)          |
-| `jwt-secret`              | `JWT_SECRET`                                   | Kunci penandatangan JWT admin HS256              |
-| `internal-api-key`        | `AI_INTERNAL_API_KEY`                          | Header `X-API-Key` ke `javara-events-ai`         |
-| `internal-job-key`        | `INTERNAL_JOB_KEY`                             | Header `X-Internal-Job-Key` dari Cloud Scheduler |
-| `telegram-bot-token`      | `TELEGRAM_BOT_TOKEN`                           | Token BotFather untuk `@javara_events_a26_bot`   |
-| `telegram-webhook-secret` | `TELEGRAM_WEBHOOK_SECRET`                      | Header `X-Telegram-Bot-Api-Secret-Token`         |
-| `admin-seed-password`     | `ADMIN_PASSWORD` _(hanya saat job seed admin)_ | Password akun admin awal                         |
+| Nama Secret GCP           | Dipetakan ke Env Var      | Status / Kegunaan                                                                      |
+| :------------------------ | :------------------------ | :------------------------------------------------------------------------------------- |
+| `database-url`            | `DATABASE_URL`            | Wajib — connection string Neon PostgreSQL direct (TLS)                                 |
+| `jwt-secret`              | `JWT_SECRET`              | Wajib — kunci penandatangan JWT admin HS256                                            |
+| `internal-api-key`        | `AI_INTERNAL_API_KEY`     | Wajib — header `X-API-Key` ke `javara-events-ai`                                       |
+| `internal-job-key`        | `INTERNAL_JOB_KEY`        | Wajib — header `X-Internal-Job-Key` dari Cloud Scheduler                               |
+| `telegram-bot-token`      | `TELEGRAM_BOT_TOKEN`      | Opsional (untuk fitur Bot) — token BotFather `@javara_events_a26_bot`                  |
+| `telegram-webhook-secret` | `TELEGRAM_WEBHOOK_SECRET` | Opsional (untuk fitur Bot) — header `X-Telegram-Bot-Api-Secret-Token` webhook Telegram |
+
+> **Catatan:** Password akun admin awal (`ADMIN_PASSWORD`) hanya diteruskan sementara saat menjalankan `npm run db:seed:admin` dan **tidak** disimpan permanen di Secret Manager. Sebelum memasang dua secret Telegram di Langkah 3, buat secret-nya terlebih dahulu dan berikan izin `roles/secretmanager.secretAccessor` kepada SA `javara-events-api@asah-a26-cs286.iam.gserviceaccount.com`:
+>
+> ```bash
+> for SECRET in telegram-bot-token telegram-webhook-secret; do
+>   gcloud secrets create "${SECRET}" --project=asah-a26-cs286 --labels=service=api
+>   gcloud secrets add-iam-policy-binding "${SECRET}" \
+>     --project=asah-a26-cs286 \
+>     --member="serviceAccount:javara-events-api@asah-a26-cs286.iam.gserviceaccount.com" \
+>     --role="roles/secretmanager.secretAccessor"
+> done
+> # Lalu unggah nilainya lewat: printf '%s' '<NILAI>' | gcloud secrets versions add <SECRET> --project=asah-a26-cs286 --data-file=-
+> ```
 
 ---
 
@@ -82,6 +98,8 @@ gcloud run jobs execute javara-events-api-migrate \
 
 ### Langkah 3 — Deploy Service `javara-events-api`
 
+Perintah dasar (aman dijalankan walaupun secret Telegram belum dibuat; endpoint webhook Telegram otomatis _fail-closed_ `503`):
+
 ```bash
 gcloud run deploy javara-events-api \
   --project="${P}" \
@@ -89,10 +107,23 @@ gcloud run deploy javara-events-api \
   --image="${IMAGE_BASE}/javara-events-api:${TAG}" \
   --service-account="${SA}" \
   --port=8080 \
+  --cpu=1 \
+  --memory=512Mi \
+  --concurrency=80 \
+  --timeout=300 \
+  --cpu-boost \
   --min-instances=0 \
+  --max-instances=2 \
   --allow-unauthenticated \
-  --set-env-vars="NODE_ENV=production,AI_SERVICE_URL=https://javara-events-ai-ks6ykc5vqa-et.a.run.app,GCS_BUCKET=javara-events-content,WEB_BASE_URL=https://asah-a26-cs286.web.app,TELEGRAM_BOT_USERNAME=javara_events_a26_bot" \
-  --set-secrets="DATABASE_URL=database-url:latest,JWT_SECRET=jwt-secret:latest,AI_INTERNAL_API_KEY=internal-api-key:latest,INTERNAL_JOB_KEY=internal-job-key:latest,TELEGRAM_BOT_TOKEN=telegram-bot-token:latest,TELEGRAM_WEBHOOK_SECRET=telegram-webhook-secret:latest"
+  --set-env-vars="NODE_ENV=production,AI_SERVICE_URL=https://javara-events-ai-ks6ykc5vqa-et.a.run.app,GCS_BUCKET=javara-events-content,WEB_BASE_URL=https://asah-a26-cs286.web.app" \
+  --set-secrets="DATABASE_URL=database-url:latest,JWT_SECRET=jwt-secret:latest,AI_INTERNAL_API_KEY=internal-api-key:latest,INTERNAL_JOB_KEY=internal-job-key:latest"
+```
+
+Setelah secret `telegram-bot-token` dan `telegram-webhook-secret` dibuat serta diberi `secretAccessor`, tambahkan variabel Telegram pada `--set-env-vars` dan `--set-secrets` (selalu kirim seluruh daftar karena flag tersebut menggantikan daftar lama):
+
+```bash
+--set-env-vars="NODE_ENV=production,AI_SERVICE_URL=https://javara-events-ai-ks6ykc5vqa-et.a.run.app,GCS_BUCKET=javara-events-content,WEB_BASE_URL=https://asah-a26-cs286.web.app,TELEGRAM_BOT_USERNAME=javara_events_a26_bot" \
+--set-secrets="DATABASE_URL=database-url:latest,JWT_SECRET=jwt-secret:latest,AI_INTERNAL_API_KEY=internal-api-key:latest,INTERNAL_JOB_KEY=internal-job-key:latest,TELEGRAM_BOT_TOKEN=telegram-bot-token:latest,TELEGRAM_WEBHOOK_SECRET=telegram-webhook-secret:latest"
 ```
 
 _(Opsional: tambahkan `TELEGRAM_ADMIN_GROUP_CHAT_ID=<id-grup>` pada `--set-env-vars` bila eskalasi grup admin Telegram diaktifkan.)_
@@ -100,7 +131,7 @@ _(Opsional: tambahkan `TELEGRAM_ADMIN_GROUP_CHAT_ID=<id-grup>` pada `--set-env-v
 ### Langkah 4 — Smoke Test Pasca-Deploy
 
 ```bash
-API_URL="https://javara-events-api-625892590530.asia-southeast2.run.app"
+API_URL="https://javara-events-api-ks6ykc5vqa-et.a.run.app"
 curl -fsS "${API_URL}/api/v1/health"
 curl -fsS "${API_URL}/api/v1/docs/openapi.json" | head -c 200
 curl -fsS "${API_URL}/api/v1/events" | head -c 200
@@ -113,7 +144,7 @@ curl -fsS "${API_URL}/api/v1/events" | head -c 200
    curl -fsS -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
      -H "Content-Type: application/json" \
      -d '{
-       "url": "https://javara-events-api-625892590530.asia-southeast2.run.app/api/v1/telegram/webhook",
+       "url": "https://javara-events-api-ks6ykc5vqa-et.a.run.app/api/v1/telegram/webhook",
        "secret_token": "<TELEGRAM_WEBHOOK_SECRET>"
      }'
    ```
@@ -125,8 +156,8 @@ curl -fsS "${API_URL}/api/v1/events" | head -c 200
 
 ## 4. Seeding Awal & Backfill Sentimen
 
-- **Seed data sintetis (320 event, registrations, attendances, feedbacks):** Dijalankan sekali melalui Cloud Run Job `javara-events-api-seed` (atau lokal dengan `npm run db:seed:sync` diikuti `npm run db:seed`). Skrip bersifat idempoten (`upsert`).
-- **Seed akun admin awal:** Jalankan `npm run db:seed:admin` dengan env `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (dari secret `admin-seed-password`), dan opsional `ADMIN_NAME`.
+- **Seed data sintetis (320 event, registrations, attendances, feedbacks):** [Dockerfile](../Dockerfile) dan [cloudbuild.yaml](../cloudbuild.yaml) sengaja hanya membangun target `runtime` dan `migrate` (bukan target `seed`). Untuk seeding awal database produksi dari mesin developer, salin 4 CSV bersih dari `javara-events-data` lalu jalankan `npm run db:seed:sync` diikuti `npm run db:seed` dengan `DATABASE_URL` target. Skrip bersifat idempoten (`upsert`).
+- **Seed akun admin awal:** Jalankan `npm run db:seed:admin` dengan env sementara `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, dan opsional `ADMIN_NAME` (tanpa menyimpan password di repository maupun Secret Manager permanen).
 - **Backfill sentimen feedback:** Setelah `javara-events-ai` memuat model sentimen nyata, jalankan `npm run db:backfill:sentiment` (mendukung `--dry-run`, `--batch-size=100`, `--limit=N`, dan `--force`).
 
 ---

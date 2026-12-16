@@ -1,7 +1,7 @@
 # Arsitektur Sistem & Skema Database — Javara Events
 
 > Dokumen ini menjelaskan arsitektur sistem dan skema database **Javara Events** untuk Capstone Asah 2026 Tim **A26-CS286**.
-> Selaras dengan Kontrak API, skema aktual [prisma/schema.prisma](../prisma/schema.prisma), dan peta infrastruktur `javara-events-pm/aktual/infra-gcp.md`.
+> Selaras dengan Kontrak API, skema aktual [prisma/schema.prisma](../prisma/schema.prisma), dan peta infrastruktur [javara-events-pm/aktual/infra-gcp.md](https://github.com/ASAH-A26-CS286/javara-events-pm/blob/main/aktual/infra-gcp.md).
 
 ---
 
@@ -19,7 +19,7 @@ flowchart LR
 
   subgraph Core["Back-End & Data"]
     API["Back-End API<br/>Express 5 + Prisma 7<br/>(Cloud Run: javara-events-api)"]
-    MIG["Cloud Run Jobs<br/>migrate & seed"]
+    MIG["Cloud Run Job<br/>javara-events-api-migrate"]
     DB[("Neon PostgreSQL<br/>8 Tabel Relasional")]
     GCS[("Cloud Storage (GCS)<br/>javara-events-content")]
   end
@@ -37,7 +37,7 @@ flowchart LR
   CS -- "POST /internal/jobs/*<br/>(X-Internal-Job-Key)" --> API
 
   API -- "Prisma PG Adapter" --> DB
-  MIG -- "prisma migrate deploy / seed" --> DB
+  MIG -- "prisma migrate deploy" --> DB
   API -- "Upload PNG & Signed URL v4" --> GCS
   FE -. "Pratinjau & Unduh PNG (15 mnt)" .-> GCS
 
@@ -105,6 +105,8 @@ flowchart LR
 Sumber kebenaran skema berada di [prisma/schema.prisma](../prisma/schema.prisma) dan dimigrasikan melalui folder [prisma/migrations](../prisma/migrations).
 
 ### 3.1 Entity-Relationship Diagram (ERD)
+
+> **Catatan:** Diagram di bawah menampilkan kolom inti setiap tabel agar mudah dibaca (ringkas). Kolom metadata audit tambahan pada `promo_drafts` (seperti `*_error_code`, `*_model_used`, `*_fallback_used`, `image_latency_ms`, dan `request_id`) terdokumentasi lengkap pada [prisma/schema.prisma](../prisma/schema.prisma).
 
 ```mermaid
 erDiagram

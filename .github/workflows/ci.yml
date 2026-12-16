@@ -15,15 +15,17 @@ permissions:
 
 jobs:
   check:
-    name: Format, lint, typecheck, build
+    name: Format, lint, typecheck, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       # The pre-commit hook is for local commits only.
       HUSKY: 0
-      # prisma.config.ts requires DATABASE_URL, but neither `prisma generate`
-      # nor the checks below ever connect to a database.
+      # prisma.config.ts requires DATABASE_URL, and src/config/env.ts requires
+      # JWT_SECRET at import time; neither `prisma generate` nor unit tests
+      # connect to a live database.
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      JWT_SECRET: ci-only
     steps:
       - uses: actions/checkout@v7
 
@@ -45,6 +47,9 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      - name: Test
+        run: npm test
 
       - name: Build
         run: npm run build

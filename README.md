@@ -1,9 +1,11 @@
 # javara-events-api
 
+[![CI](https://github.com/ASAH-A26-CS286/javara-events-api/actions/workflows/ci.yml/badge.svg)](https://github.com/ASAH-A26-CS286/javara-events-api/actions/workflows/ci.yml)
+
 Back-End REST API untuk platform manajemen event, pendaftaran peserta, generator konten promosi AI, chatbot multi-kanal, pengingat & feedback Telegram, serta analitik dashboard **Javara Events**.
 
 > Bagian dari **Javara Events** (Capstone Asah 2026, Tim **A26-CS286**):
-> [web](https://github.com/ASAH-A26-CS286/javara-events-web) · [api](https://github.com/ASAH-A26-CS286/javara-events-api) · [ai](https://github.com/ASAH-A26-CS286/javara-events-ai) · [data](https://github.com/ASAH-A26-CS286/javara-events-data) · Live API: [Cloud Run](https://javara-events-api-625892590530.asia-southeast2.run.app/api/v1/health) · Swagger: [/api/v1/docs](https://javara-events-api-625892590530.asia-southeast2.run.app/api/v1/docs) · PIC: **Bardana (Back-End)**
+> [web](https://github.com/ASAH-A26-CS286/javara-events-web) · [api](https://github.com/ASAH-A26-CS286/javara-events-api) · [ai](https://github.com/ASAH-A26-CS286/javara-events-ai) · [data](https://github.com/ASAH-A26-CS286/javara-events-data) · Live API: [Cloud Run](https://javara-events-api-ks6ykc5vqa-et.a.run.app/api/v1/health) · Swagger: [/api/v1/docs](https://javara-events-api-ks6ykc5vqa-et.a.run.app/api/v1/docs) · PIC: **Bardana (Back-End)**
 
 ---
 
@@ -89,7 +91,7 @@ Lihat contoh lengkap di [.env.example](.env.example). Jangan pernah menyimpan kr
 Dokumentasi interaktif **OpenAPI 3 / Swagger UI** tersedia di:
 
 - **Lokal:** `http://localhost:3000/api/v1/docs` · JSON: `http://localhost:3000/api/v1/docs/openapi.json`
-- **Produksi (Cloud Run):** `https://javara-events-api-625892590530.asia-southeast2.run.app/api/v1/docs`
+- **Produksi (Cloud Run):** `https://javara-events-api-ks6ykc5vqa-et.a.run.app/api/v1/docs` _(rincian parameter query seperti `page`/`limit` dan skema respons selalu mengikuti spesifikasi OpenAPI terbaru di `/api/v1/docs`)_
 
 ### Ringkasan Endpoint API
 
@@ -130,7 +132,7 @@ Dokumentasi interaktif **OpenAPI 3 / Swagger UI** tersedia di:
 
 ### 5.1 Alur Bot Telegram (`@javara_events_a26_bot`)
 
-Seluruh update masuk lewat `POST /api/v1/telegram/webhook` (hanya memproses chat `private`; header `X-Telegram-Bot-Api-Secret-Token` wajib cocok):
+Seluruh update masuk lewat `POST /api/v1/telegram/webhook` (hanya memproses chat `private`; header `X-Telegram-Bot-Api-Secret-Token` wajib cocok, dan endpoint otomatis _fail-closed_ `503` jika secret Telegram belum dipasang di lingkungan produksi — lihat status aktif di [`javara-events-pm/aktual/infra-gcp.md`](https://github.com/ASAH-A26-CS286/javara-events-pm/blob/main/aktual/infra-gcp.md)):
 
 1. **Penautan & Opt-Out:** Saat peserta mendaftar dengan `telegram_opt_in = true`, API mengeluarkan deep-link `https://t.me/<bot>?start=<token>`. Perintah `/start <token>` menautkan `chat_id` ke `telegram_links` dan menghapus token satu pakai. Perintah `/stop` menonaktifkan opt-in & menghapus tautan.
 2. **Pengingat H-1 (`reminder-h1`):** Dipicu harian oleh Cloud Scheduler. Memilih peserta bertautan dengan `reminded_at IS NULL` pada event `published`/`ongoing` besok (WIB), mengirim pengingat satu kali, dan menandai `reminded_at`. Jika satu peserta memblokir bot (`403`), kegagalan dicatat di ringkasan error tanpa menghentikan pengiriman ke peserta lain.
@@ -161,8 +163,11 @@ Seluruh update masuk lewat `POST /api/v1/telegram/webhook` (hanya memproses chat
 | `npm run db:backfill:sentiment`             | Backfill klasifikasi sentimen batch (≤100 item/batch) ke AI service   |
 | `npm run db:migrate:deploy`                 | Terapkan migrasi Prisma di lingkungan produksi                        |
 
-- **Ringkasan bukti pengujian lokal:** **90 / 90 unit test lulus (36 suite)** mencakup autentikasi admin, validasi & serializer event, pendaftaran & penautan Telegram, chatbot web & rate limiter, generator promo draft & GCS retry, agregasi dashboard & feedback WIB, backfill sentimen, webhook Telegram & scheduler jobs, serta skrip salin/validasi seed.
-- **CI otomatis ([.github/workflows/ci.yml](.github/workflows/ci.yml)):** Menjalankan `prisma generate`, `format:check`, `lint`, `typecheck`, dan `build` pada setiap PR dan push ke `main`. Pre-commit hook (Husky + `lint-staged`) memeriksa format dan tipe sebelum commit lokal.
+- **Ringkasan bukti pengujian:** **124 test (45 suite)** di 11 file [tests/](tests/), semuanya lulus bila PostgreSQL lokal aktif:
+  - **118 unit test** tanpa database. Semua dependensi luar (Prisma, AI, GCS, Telegram) diganti fake.
+  - **6 test integrasi** daftar pendaftar (filter `is_attended`, ringkasan, `telegram_status`) yang memakai PostgreSQL sungguhan lewat `DATABASE_URL`. Jika database tidak bisa dihubungi, keenamnya otomatis di-skip.
+  - **Cakupan:** autentikasi admin, serializer event, paginasi, pendaftaran dan daftar pendaftar, penautan Telegram, chatbot web dan rate limiter, promo draft dan retry GCS, dashboard dan feedback (WIB), backfill sentimen, webhook Telegram dan scheduler jobs, serta skrip salin/validasi seed.
+- **CI otomatis ([.github/workflows/ci.yml](.github/workflows/ci.yml)):** Menjalankan `prisma generate`, `format:check`, `lint`, `typecheck`, `npm test`, dan `build` pada setiap PR dan push ke `main`. CI belum memakai service PostgreSQL, jadi di CI 118 test berjalan dan 6 test integrasi di-skip. Pre-commit hook (Husky + `lint-staged`) memeriksa format dan tipe sebelum commit lokal.
 
 ---
 
@@ -190,7 +195,7 @@ Panduan operasional lengkap (least-privilege Service Account, daftar Secret Mana
 
 ```text
 javara-events-api/
-├── .github/workflows/ci.yml   # Pipeline CI (format, oxlint, typecheck, build)
+├── .github/workflows/ci.yml   # Pipeline CI (format, oxlint, typecheck, test, build)
 ├── docs/
 │   ├── architecture.md        # Arsitektur 8 komponen sistem & ERD 8 tabel
 │   └── deployment.md          # Panduan deploy & operasional Cloud Run
@@ -215,7 +220,7 @@ javara-events-api/
 │   ├── validators/            # Skema validasi Joi
 │   ├── app.ts                 # Perakitan aplikasi Express
 │   └── index.ts               # Entrypoint server
-├── tests/                     # 90 unit test (36 suite) berbasis node:test
+├── tests/                     # 124 test (45 suite) berbasis node:test
 ├── Dockerfile                 # Multi-stage build (runtime & migrate)
 ├── cloudbuild.yaml            # Konfigurasi Cloud Build
 └── docker-compose.yml         # PostgreSQL 16 untuk pengembangan lokal
@@ -235,7 +240,7 @@ Seluruh data awal pada `prisma/seed-data/` berasal dari output bersih repository
 | :------------------------------------------------------------ | :---------------------------------------- | :----------- |
 | `express`, `cors`, `express-rate-limit`, `swagger-ui-express` | Server HTTP, CORS, rate limit, Swagger UI | MIT          |
 | `prisma`, `@prisma/client`, `@prisma/adapter-pg`              | ORM & migrasi PostgreSQL                  | Apache-2.0   |
-| `pg`, `dotenv`, `csv-parse`                                   | Driver PostgreSQL, env loader, parser CSV | MIT          |
+| `pg`, `dotenv`                                                | Driver PostgreSQL & env loader            | MIT          |
 | `joi`                                                         | Validasi skema request                    | BSD-3-Clause |
 | `@google-cloud/storage`                                       | Upload PNG & Signed URL v4 GCS            | Apache-2.0   |
 | `typescript`                                                  | Kompiler bahasa                           | Apache-2.0   |
@@ -245,7 +250,8 @@ Seluruh data awal pada `prisma/seed-data/` berasal dari output bersih repository
 
 ## 10. Keterbatasan
 
-- **Data Sintetis:** Seluruh data awal event (320 event), pendaftaran, kehadiran, dan feedback yang di-seed ke database merupakan **data synthetic** yang disusun untuk kebutuhan pengembangan dan pengujian capstone. Angka pada dashboard performa, hasil klasifikasi sentimen, maupun temuan analitik **tidak dapat diklaim sebagai data operasional aktual Javara**.
+- **Data Sintetis:** Seluruh data awal event (320 event), pendaftaran, kehadiran, dan feedback yang di-seed ke database merupakan **data sintetis** yang disusun untuk kebutuhan pengembangan dan pengujian capstone. Angka pada dashboard performa, hasil klasifikasi sentimen, maupun temuan analitik **tidak dapat diklaim sebagai data operasional aktual Javara**.
 - **Sentimen Seed Awal:** Saat seeding awal (`npm run db:seed`), kolom `feedbacks.sentiment` sengaja diisi `null` agar diklasifikasikan oleh layanan model sentimen (`npm run db:backfill:sentiment`). Sebelum backfill dijalankan, `positive_feedback_rate` bernilai `null`.
 - **Rate Limiter In-Memory:** Pembatas laju untuk login, chat web, chat Telegram, dan generator promosi saat ini berjalan di memori proses. Cocok untuk skala demo/instance tunggal Cloud Run; untuk _scale-out_ multi-instance skala produksi, penyimpanan state rate limiter perlu dipindahkan ke Redis/Memorystore.
+- **Status Aktivasi Telegram & Cloud Scheduler di Produksi:** Seluruh kode webhook Telegram (`/api/v1/telegram/webhook`) dan endpoint job harian (`reminder-h1`, `feedback-h1`) sudah selesai dan lulus uji unit dengan pengaman _fail-closed_ (`503` jika secret kosong). Aktivasi penuh di Cloud Run (pembuatan secret `telegram-bot-token`/`telegram-webhook-secret`, registrasi webhook, dan pembuatan 2 job Cloud Scheduler) mengikuti tahapan pada [docs/deployment.md](docs/deployment.md) dan status terkininya dicatat di [`infra-gcp.md`](https://github.com/ASAH-A26-CS286/javara-events-pm/blob/main/aktual/infra-gcp.md).
 - **Deploy Manual Terkendali:** CI otomatis sudah aktif di GitHub Actions, sedangkan CD ke Cloud Run belum diotomatiskan (masih dieksekusi manual melalui `gcloud` sesuai [docs/deployment.md](docs/deployment.md)).
