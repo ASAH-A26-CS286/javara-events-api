@@ -934,6 +934,10 @@ export const openApiSpec: JsonObject = {
                     "fill_rate",
                     "attendance_rate",
                     "achievement_rate",
+                    "total_feedbacks",
+                    "positive_feedbacks",
+                    "negative_feedbacks",
+                    "unclassified_feedbacks",
                     "positive_feedback_rate",
                 ],
                 properties: {
@@ -974,6 +978,10 @@ export const openApiSpec: JsonObject = {
                             "null untuk event yang belum completed karena presensinya belum final.",
                         example: 0.8333,
                     },
+                    total_feedbacks: { type: "integer", example: 22 },
+                    positive_feedbacks: { type: "integer", example: 18 },
+                    negative_feedbacks: { type: "integer", example: 2 },
+                    unclassified_feedbacks: { type: "integer", example: 2 },
                     positive_feedback_rate: { type: "number", nullable: true, example: 0.9 },
                 },
             },
@@ -1636,7 +1644,7 @@ export const openApiSpec: JsonObject = {
                 tags: ["Dashboard & Feedbacks"],
                 summary: "[Admin] Daftar feedback peserta & ringkasan sentimen",
                 description:
-                    "Mengembalikan ringkasan sentimen (`positive`, `negative`, `unclassified`, `positive_feedback_rate`) beserta daftar ulasan berpaginasi.",
+                    "Mengembalikan ringkasan sentimen (`positive`, `negative`, `unclassified`, `positive_feedback_rate`) beserta daftar ulasan berpaginasi. Mendukung filter dashboard opsional (`location_type`, `start_date`, `end_date`, `theme`, `collaborator`) dengan aturan event aktif & rentang tanggal WIB yang sama dengan `GET /dashboard/summary`; saat salah satu filter dashboard dikirim, `summary` dan `items` sama-sama mengikuti filter tersebut.",
                 security: adminSecurity,
                 parameters: [
                     {
@@ -1653,6 +1661,46 @@ export const openApiSpec: JsonObject = {
                         description:
                             "Filter label sentimen (`positive`, `negative`, atau `unclassified` untuk feedback dengan `sentiment = null`)",
                         schema: { type: "string", enum: SENTIMENT_FILTERS },
+                    },
+                    {
+                        name: "location_type",
+                        in: "query",
+                        required: false,
+                        description:
+                            "Filter tipe lokasi event (`all` untuk seluruh event aktif tanpa `draft`/`cancelled`, atau nilai lokasi spesifik)",
+                        schema: {
+                            type: "string",
+                            enum: ["all", ...LOCATION_TYPES],
+                        },
+                    },
+                    {
+                        name: "start_date",
+                        in: "query",
+                        required: false,
+                        description: "Tanggal mulai jadwal event inklusif dalam WIB (YYYY-MM-DD)",
+                        schema: { type: "string", format: "date", example: "2026-01-01" },
+                    },
+                    {
+                        name: "end_date",
+                        in: "query",
+                        required: false,
+                        description: "Tanggal akhir jadwal event inklusif dalam WIB (YYYY-MM-DD)",
+                        schema: { type: "string", format: "date", example: "2026-12-31" },
+                    },
+                    {
+                        name: "theme",
+                        in: "query",
+                        required: false,
+                        description: "Filter tema event (pencocokan sebagian, case-insensitive)",
+                        schema: { type: "string", minLength: 1, maxLength: 120 },
+                    },
+                    {
+                        name: "collaborator",
+                        in: "query",
+                        required: false,
+                        description:
+                            "Filter kolaborator mitra (case-insensitive) atau `none` untuk event mandiri tanpa kolaborator",
+                        schema: { type: "string", minLength: 1, maxLength: 200 },
                     },
                     ...paginationParams,
                 ],

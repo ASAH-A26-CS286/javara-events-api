@@ -118,6 +118,27 @@ void describe("dashboard & feedback query validators", () => {
         assert.equal(fb.sentiment, SentimentFilter.unclassified);
         assert.equal(fb.limit, 50);
         assert.equal(fb.page, 2);
+        assert.equal(fb.location_type, undefined);
+        assert.equal(fb.start_date, undefined);
+        assert.equal(fb.end_date, undefined);
+        assert.equal(fb.theme, undefined);
+        assert.equal(fb.collaborator, undefined);
+
+        const fbFiltered = validate(listFeedbacksQuerySchema, {
+            sentiment: "negative",
+            location_type: "javara_store_kemang",
+            start_date: "2026-10-01",
+            end_date: "2026-12-31",
+            theme: "workshop_tasting",
+            collaborator: "none",
+            limit: "5",
+            page: "1",
+        });
+        assert.equal(fbFiltered.location_type, LocationType.javara_store_kemang);
+        assert.equal(fbFiltered.start_date, "2026-10-01");
+        assert.equal(fbFiltered.end_date, "2026-12-31");
+        assert.equal(fbFiltered.theme, "workshop_tasting");
+        assert.equal(fbFiltered.collaborator, "none");
 
         const evFb = validate(listEventFeedbacksQuerySchema, {});
         assert.equal(evFb.limit, 20);
@@ -154,6 +175,20 @@ void describe("dashboard & feedback query validators", () => {
         assert.throws(() => validate(listFeedbacksQuerySchema, { page: "0" }), {
             name: "AppError",
         });
+        assert.throws(() => validate(listFeedbacksQuerySchema, { location_type: "unknown" }), {
+            name: "AppError",
+        });
+        assert.throws(() => validate(listFeedbacksQuerySchema, { start_date: "2026-02-30" }), {
+            name: "AppError",
+        });
+        assert.throws(
+            () =>
+                validate(listFeedbacksQuerySchema, {
+                    start_date: "2026-12-31",
+                    end_date: "2026-01-01",
+                }),
+            { name: "AppError" },
+        );
     });
 });
 
@@ -300,18 +335,35 @@ void describe("getDashboardSummary service", () => {
         assert.equal(result.trends[1]?.attendance_rate, 0.8929);
         assert.equal(result.trends[1]?.positive_feedback_rate, 0.9);
 
-        // Events array includes agreed collaborator & status fields and contract field naming
+        // Events array includes agreed collaborator, status, and per-event feedback counts
         assert.equal(result.events.length, 2);
         assert.equal(result.events[0]?.id, "evt-nov");
         assert.equal(result.events[0]?.collaborator, null);
         assert.equal(result.events[0]?.status, EventStatus.completed);
         assert.equal(result.events[0]?.total_registrations, 28);
         assert.equal(result.events[0]?.total_attendances, 25);
+        assert.equal(result.events[0]?.total_feedbacks, 12);
+        assert.equal(result.events[0]?.positive_feedbacks, 9);
+        assert.equal(result.events[0]?.negative_feedbacks, 1);
+        assert.equal(result.events[0]?.unclassified_feedbacks, 2);
         assert.equal(result.events[1]?.collaborator, "Kopi Tuku");
         assert.equal(result.events[1]?.status, EventStatus.published);
         assert.equal(result.events[1]?.fill_rate, 0.6);
         assert.equal(result.events[1]?.attendance_rate, null);
         assert.equal(result.events[1]?.achievement_rate, null);
+        assert.equal(result.events[1]?.total_feedbacks, 5);
+        assert.equal(result.events[1]?.positive_feedbacks, 3);
+        assert.equal(result.events[1]?.negative_feedbacks, 2);
+        assert.equal(result.events[1]?.unclassified_feedbacks, 0);
+
+        // Sum of per-event feedback counts equals top-level KPI totals
+        const sumTotalFeedbacks = result.events.reduce((acc, ev) => acc + ev.total_feedbacks, 0);
+        const sumUnclassifiedFeedbacks = result.events.reduce(
+            (acc, ev) => acc + ev.unclassified_feedbacks,
+            0,
+        );
+        assert.equal(sumTotalFeedbacks, result.kpi.total_feedbacks);
+        assert.equal(sumUnclassifiedFeedbacks, result.kpi.unclassified_feedbacks);
     });
 
     void it("keeps published and ongoing events out of attendance-based rates", async () => {
@@ -379,6 +431,10 @@ void describe("getDashboardSummary service", () => {
         assert.equal(byId.get("evt-open")?.achievement_rate, null);
         assert.equal(byId.get("evt-live")?.total_attendances, 5);
         assert.equal(byId.get("evt-live")?.attendance_rate, null);
+        assert.equal(byId.get("evt-live")?.total_feedbacks, 0);
+        assert.equal(byId.get("evt-live")?.positive_feedbacks, 0);
+        assert.equal(byId.get("evt-live")?.negative_feedbacks, 0);
+        assert.equal(byId.get("evt-live")?.unclassified_feedbacks, 0);
     });
 
     void it("returns null attendance-based rates when no completed event matches", async () => {
@@ -563,6 +619,110 @@ void describe("listFeedbacks service", () => {
         assert.equal(result.items[0]?.confidence, null);
     });
 
+    void it("reuses buildDashboardEventWhere for dashboard filters on summary and items", async () => {
+        const expectedEventWhere = buildDashboardEventWhere({
+            location_type: LocationType.javara_store_kemang,
+            start_date: "2026-10-01",
+            end_date: "2026-12-31",
+            theme: "workshop",
+            collaborator: "none",
+        }).where;
+
+        let capturedSummaryWhere: Prisma.FeedbackWhereInput | undefined;
+        let capturedCountWhere: Prisma.FeedbackWhereInput | undefined;
+        let capturedFindWhere: Prisma.FeedbackWhereInput | undefined;
+
+        const repo = createMockRepository({
+            async countFeedbackSentiments(where) {
+                capturedSummaryWhere = where;
+                return [
+                    { sentiment: Sentiment.positive, count: 9 },
+                    { sentiment: Sentiment.negative, count: 1 },
+                    { sentiment: null, count: 2 },
+                ];
+            },
+            async countFeedbackItems(where) {
+                capturedCountWhere = where;
+                return 1;
+            },
+            async findFeedbackItems({ where }) {
+                capturedFindWhere = where;
+                return [
+                    {
+                        id: "fb-filtered-1",
+                        eventId: "evt-nov",
+                        feedbackText: "Ruangan agak sempit saat sesi penuh.",
+                        sentiment: Sentiment.negative,
+                        confidence: 0.91,
+                        submittedAt: new Date("2026-11-02T04:00:00.000Z"),
+                        event: { title: "Workshop Fermentasi Pangan Nusantara" },
+                    },
+                ];
+            },
+        });
+
+        const result = await listFeedbacks(
+            {
+                sentiment: SentimentFilter.negative,
+                location_type: LocationType.javara_store_kemang,
+                start_date: "2026-10-01",
+                end_date: "2026-12-31",
+                theme: "workshop",
+                collaborator: "none",
+                page: 1,
+                limit: 5,
+            },
+            {},
+            repo,
+        );
+
+        assert.deepEqual(capturedSummaryWhere, { event: expectedEventWhere });
+        assert.deepEqual(capturedCountWhere, {
+            event: expectedEventWhere,
+            sentiment: Sentiment.negative,
+        });
+        assert.deepEqual(capturedFindWhere, {
+            event: expectedEventWhere,
+            sentiment: Sentiment.negative,
+        });
+        assert.deepEqual(result.summary, {
+            total: 12,
+            positive: 9,
+            negative: 1,
+            unclassified: 2,
+            positive_feedback_rate: 0.9,
+        });
+        assert.equal(result.pagination.total_items, 1);
+    });
+
+    void it("applies active-event filter when location_type=all is passed and combines with event_id", async () => {
+        let capturedSummaryWhere: Prisma.FeedbackWhereInput | undefined;
+        const repo = createMockRepository({
+            async countFeedbackSentiments(where) {
+                capturedSummaryWhere = where;
+                return [];
+            },
+        });
+
+        await listFeedbacks(
+            {
+                event_id: "evt-001",
+                location_type: "all",
+                page: 1,
+                limit: 10,
+            },
+            {},
+            repo,
+        );
+
+        assert.deepEqual(capturedSummaryWhere, {
+            eventId: "evt-001",
+            event: {
+                status: { in: [...ACTIVE_DASHBOARD_EVENT_STATUSES] },
+            },
+        });
+    });
+
     void it("throws 404 EVENT_NOT_FOUND when scoped event does not exist", async () => {
         const repo = createMockRepository({
             async findEventExists() {
@@ -644,6 +804,9 @@ void describe("dashboard & feedback HTTP routes and OpenAPI spec", () => {
             "/api/v1/dashboard/summary?location_type=invalid",
             "/api/v1/feedbacks?sentiment=neutral",
             "/api/v1/feedbacks?limit=500",
+            "/api/v1/feedbacks?location_type=invalid",
+            "/api/v1/feedbacks?start_date=2026-02-30",
+            "/api/v1/feedbacks?start_date=2026-12-31&end_date=2026-01-01",
             "/api/v1/events/evt-1/feedbacks?page=0",
         ];
 
@@ -660,10 +823,45 @@ void describe("dashboard & feedback HTTP routes and OpenAPI spec", () => {
     void it("exposes dashboard and feedback endpoints in OpenAPI specification", async () => {
         const res = await fetch(`${baseUrl}/api/v1/docs/openapi.json`);
         assert.equal(res.status, 200);
-        const spec = (await res.json()) as { paths?: Record<string, Record<string, unknown>> };
+        const spec = (await res.json()) as {
+            paths?: Record<string, Record<string, { parameters?: Array<{ name?: string }> }>>;
+            components?: {
+                schemas?: Record<
+                    string,
+                    { required?: string[]; properties?: Record<string, unknown> }
+                >;
+            };
+        };
 
         assert.ok(spec.paths?.["/dashboard/summary"]?.["get"]);
         assert.ok(spec.paths?.["/feedbacks"]?.["get"]);
         assert.ok(spec.paths?.["/events/{eventId}/feedbacks"]?.["get"]);
+
+        const eventMetricsSchema = spec.components?.schemas?.["DashboardEventMetricsItem"];
+        for (const field of [
+            "total_feedbacks",
+            "positive_feedbacks",
+            "negative_feedbacks",
+            "unclassified_feedbacks",
+        ]) {
+            assert.ok(
+                eventMetricsSchema?.required?.includes(field),
+                `DashboardEventMetricsItem.required should include ${field}`,
+            );
+            assert.ok(
+                eventMetricsSchema?.properties?.[field],
+                `DashboardEventMetricsItem.properties should include ${field}`,
+            );
+        }
+
+        const feedbackParamNames = (spec.paths?.["/feedbacks"]?.["get"]?.parameters ?? []).map(
+            (param) => param.name,
+        );
+        for (const param of ["location_type", "start_date", "end_date", "theme", "collaborator"]) {
+            assert.ok(
+                feedbackParamNames.includes(param),
+                `GET /feedbacks OpenAPI parameters should include ${param}`,
+            );
+        }
     });
 });
