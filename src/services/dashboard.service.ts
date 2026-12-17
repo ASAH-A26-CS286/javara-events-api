@@ -389,6 +389,10 @@ export interface DashboardSummaryResult {
         fill_rate: number | null;
         attendance_rate: number | null;
         achievement_rate: number | null;
+        total_feedbacks: number;
+        positive_feedbacks: number;
+        negative_feedbacks: number;
+        unclassified_feedbacks: number;
         positive_feedback_rate: number | null;
     }>;
 }
@@ -557,6 +561,10 @@ export async function getDashboardSummary(
             achievement_rate: attendanceFinal
                 ? safeRatio(totalAttendances, event.targetParticipants)
                 : null,
+            total_feedbacks: fbCounts.total,
+            positive_feedbacks: fbCounts.positive,
+            negative_feedbacks: fbCounts.negative,
+            unclassified_feedbacks: fbCounts.unclassified,
             positive_feedback_rate: computePositiveFeedbackRate(
                 fbCounts.positive,
                 fbCounts.total,
@@ -670,6 +678,24 @@ export async function listFeedbacks(
     const summaryWhere: Prisma.FeedbackWhereInput = {};
     if (query.event_id) {
         summaryWhere.eventId = query.event_id;
+    }
+
+    const hasDashboardEventFilter =
+        query.location_type !== undefined ||
+        query.start_date !== undefined ||
+        query.end_date !== undefined ||
+        query.theme !== undefined ||
+        query.collaborator !== undefined;
+
+    if (hasDashboardEventFilter) {
+        const { where: eventWhere } = buildDashboardEventWhere({
+            location_type: query.location_type ?? "all",
+            start_date: query.start_date,
+            end_date: query.end_date,
+            theme: query.theme,
+            collaborator: query.collaborator,
+        });
+        summaryWhere.event = eventWhere;
     }
 
     const itemWhere: Prisma.FeedbackWhereInput = { ...summaryWhere };

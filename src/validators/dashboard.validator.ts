@@ -41,11 +41,7 @@ export interface DashboardSummaryQuery {
     collaborator?: string;
 }
 
-export const dashboardSummaryQuerySchema = Joi.object<DashboardSummaryQuery>({
-    location_type: Joi.string()
-        .valid("all", ...LOCATION_TYPES)
-        .default("all")
-        .optional(),
+const dashboardDateAndMetaFilterKeys = {
     start_date: Joi.string()
         .trim()
         .custom(validateIsoCalendarDate)
@@ -80,11 +76,24 @@ export const dashboardSummaryQuerySchema = Joi.object<DashboardSummaryQuery>({
         .optional(),
     theme: Joi.string().trim().min(1).max(120).optional(),
     collaborator: Joi.string().trim().min(1).max(200).optional(),
+};
+
+export const dashboardSummaryQuerySchema = Joi.object<DashboardSummaryQuery>({
+    location_type: Joi.string()
+        .valid("all", ...LOCATION_TYPES)
+        .default("all")
+        .optional(),
+    ...dashboardDateAndMetaFilterKeys,
 });
 
 export interface ListFeedbacksQuery extends PaginationQuery {
     event_id?: string;
     sentiment?: SentimentFilter;
+    location_type?: DashboardLocationFilter;
+    start_date?: string;
+    end_date?: string;
+    theme?: string;
+    collaborator?: string;
 }
 
 export const listFeedbacksQuerySchema = Joi.object<ListFeedbacksQuery>({
@@ -92,6 +101,10 @@ export const listFeedbacksQuerySchema = Joi.object<ListFeedbacksQuery>({
     sentiment: Joi.string()
         .valid(...SENTIMENT_FILTERS)
         .optional(),
+    location_type: Joi.string()
+        .valid("all", ...LOCATION_TYPES)
+        .optional(),
+    ...dashboardDateAndMetaFilterKeys,
     ...paginationQueryKeys,
 });
 

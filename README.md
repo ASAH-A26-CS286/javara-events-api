@@ -163,7 +163,7 @@ Seluruh update masuk lewat `POST /api/v1/telegram/webhook` (hanya memproses chat
 | `npm run db:backfill:sentiment`             | Backfill klasifikasi sentimen batch (≤100 item/batch) ke AI service   |
 | `npm run db:migrate:deploy`                 | Terapkan migrasi Prisma di lingkungan produksi                        |
 
-- **Ringkasan bukti pengujian:** **124 test (45 suite)** di 11 file [tests/](tests/), semuanya lulus bila PostgreSQL lokal aktif:
+- **Ringkasan bukti pengujian:** **126 test (45 suite)** di 11 file [tests/](tests/), semuanya lulus bila PostgreSQL lokal aktif:
   - **118 unit test** tanpa database. Semua dependensi luar (Prisma, AI, GCS, Telegram) diganti fake.
   - **6 test integrasi** daftar pendaftar (filter `is_attended`, ringkasan, `telegram_status`) yang memakai PostgreSQL sungguhan lewat `DATABASE_URL`. Jika database tidak bisa dihubungi, keenamnya otomatis di-skip.
   - **Cakupan:** autentikasi admin, serializer event, paginasi, pendaftaran dan daftar pendaftar, penautan Telegram, chatbot web dan rate limiter, promo draft dan retry GCS, dashboard dan feedback (WIB), backfill sentimen, webhook Telegram dan scheduler jobs, serta skrip salin/validasi seed.
@@ -220,7 +220,7 @@ javara-events-api/
 │   ├── validators/            # Skema validasi Joi
 │   ├── app.ts                 # Perakitan aplikasi Express
 │   └── index.ts               # Entrypoint server
-├── tests/                     # 124 test (45 suite) berbasis node:test
+├── tests/                     # 126 test (45 suite) berbasis node:test
 ├── Dockerfile                 # Multi-stage build (runtime & migrate)
 ├── cloudbuild.yaml            # Konfigurasi Cloud Build
 └── docker-compose.yml         # PostgreSQL 16 untuk pengembangan lokal
