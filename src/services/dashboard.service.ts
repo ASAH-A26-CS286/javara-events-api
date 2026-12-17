@@ -423,8 +423,11 @@ export function buildDashboardEventWhere(query: DashboardSummaryQuery): {
     }
 
     if (query.theme) {
+        // Tema adalah nilai enum (shop, workshop_tasting, ...), jadi harus cocok persis:
+        // `contains` akan membuat theme=shop ikut menangkap workshop_tasting.
+        // Case-insensitive karena data tersimpan uppercase (SHOP) sementara FE mengirim lowercase.
         where.theme = {
-            contains: query.theme,
+            equals: query.theme,
             mode: "insensitive",
         };
     }
