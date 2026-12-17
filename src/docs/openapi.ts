@@ -1618,7 +1618,8 @@ export const openApiSpec: JsonObject = {
                         name: "theme",
                         in: "query",
                         required: false,
-                        description: "Filter tema event (pencocokan sebagian, case-insensitive)",
+                        description:
+                            "Filter tema event (pencocokan persis, case-insensitive), mis. `shop` tidak ikut mencocokkan `workshop_tasting`",
                         schema: { type: "string", minLength: 1, maxLength: 120 },
                     },
                     {
@@ -1691,7 +1692,8 @@ export const openApiSpec: JsonObject = {
                         name: "theme",
                         in: "query",
                         required: false,
-                        description: "Filter tema event (pencocokan sebagian, case-insensitive)",
+                        description:
+                            "Filter tema event (pencocokan persis, case-insensitive), mis. `shop` tidak ikut mencocokkan `workshop_tasting`",
                         schema: { type: "string", minLength: 1, maxLength: 120 },
                     },
                     {

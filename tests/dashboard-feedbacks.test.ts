@@ -198,13 +198,13 @@ void describe("buildDashboardEventWhere", () => {
             location_type: LocationType.javara_store_kemang,
             start_date: "2026-10-01",
             end_date: "2026-12-31",
-            theme: "workshop",
+            theme: "workshop_tasting",
             collaborator: "NONE",
         });
 
         assert.deepEqual(mandiri.where.status, { in: [...ACTIVE_DASHBOARD_EVENT_STATUSES] });
         assert.equal(mandiri.where.locationType, LocationType.javara_store_kemang);
-        assert.deepEqual(mandiri.where.theme, { contains: "workshop", mode: "insensitive" });
+        assert.deepEqual(mandiri.where.theme, { equals: "workshop_tasting", mode: "insensitive" });
         assert.deepEqual(mandiri.where.OR, [{ collaborator: null }, { collaborator: "" }]);
         assert.equal(mandiri.normalizedCollaborator, "none");
 
@@ -218,6 +218,17 @@ void describe("buildDashboardEventWhere", () => {
             mode: "insensitive",
         });
         assert.equal(partner.normalizedCollaborator, "Kopi Tuku");
+    });
+
+    void it("matches theme exactly so theme=shop does not also match workshop_tasting", () => {
+        const { where } = buildDashboardEventWhere({ theme: "shop" });
+
+        assert.deepEqual(where.theme, { equals: "shop", mode: "insensitive" });
+        assert.equal(
+            (where.theme as Prisma.StringFilter).contains,
+            undefined,
+            "theme filter must not use substring matching",
+        );
     });
 });
 
