@@ -164,10 +164,10 @@ Seluruh update masuk lewat `POST /api/v1/telegram/webhook` (hanya memproses chat
 | `npm run db:migrate:deploy`                 | Terapkan migrasi Prisma di lingkungan produksi                        |
 
 - **Ringkasan bukti pengujian:** **126 test (45 suite)** di 11 file [tests/](tests/), semuanya lulus bila PostgreSQL lokal aktif:
-  - **118 unit test** tanpa database. Semua dependensi luar (Prisma, AI, GCS, Telegram) diganti fake.
+  - **120 unit test** tanpa database. Semua dependensi luar (Prisma, AI, GCS, Telegram) diganti fake.
   - **6 test integrasi** daftar pendaftar (filter `is_attended`, ringkasan, `telegram_status`) yang memakai PostgreSQL sungguhan lewat `DATABASE_URL`. Jika database tidak bisa dihubungi, keenamnya otomatis di-skip.
   - **Cakupan:** autentikasi admin, serializer event, paginasi, pendaftaran dan daftar pendaftar, penautan Telegram, chatbot web dan rate limiter, promo draft dan retry GCS, dashboard dan feedback (WIB), backfill sentimen, webhook Telegram dan scheduler jobs, serta skrip salin/validasi seed.
-- **CI otomatis ([.github/workflows/ci.yml](.github/workflows/ci.yml)):** Menjalankan `prisma generate`, `format:check`, `lint`, `typecheck`, `npm test`, dan `build` pada setiap PR dan push ke `main`. CI belum memakai service PostgreSQL, jadi di CI 118 test berjalan dan 6 test integrasi di-skip. Pre-commit hook (Husky + `lint-staged`) memeriksa format dan tipe sebelum commit lokal.
+- **CI otomatis ([.github/workflows/ci.yml](.github/workflows/ci.yml)):** Menjalankan `prisma generate`, `format:check`, `lint`, `typecheck`, `npm test`, dan `build` pada setiap PR dan push ke `main`. CI belum memakai service PostgreSQL, jadi di CI 120 test berjalan dan 6 test integrasi di-skip. Pre-commit hook (Husky + `lint-staged`) memeriksa format dan tipe sebelum commit lokal.
 
 ---
 
