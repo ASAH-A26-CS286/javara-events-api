@@ -178,14 +178,15 @@ Deploy produksi dijalankan di **Google Cloud Run** (`asah-a26-cs286`, `asia-sout
 - `javara-events-api:<sha>` (target `runtime`, port `8080`, `min-instances=0`) → Cloud Run **Service**
 - `javara-events-api-migrate:<sha>` (target `migrate`) → Cloud Run **Job** (`prisma migrate deploy`, dipisah agar beberapa instance tidak berebut migrasi saat _scale-out_)
 
-Ringkasan perintah deploy:
+Deploy rutin (service dan job sudah ada) cukup lewat [deploy.sh](deploy.sh):
 
 ```bash
-TAG=$(git rev-parse --short HEAD)
-gcloud builds submit --project=asah-a26-cs286 --config=cloudbuild.yaml --substitutions="_TAG=${TAG}"
-gcloud run jobs execute javara-events-api-migrate --project=asah-a26-cs286 --region=asia-southeast2 --wait
-# Lanjutkan update service javara-events-api, registrasi webhook Telegram, & Cloud Scheduler
+git switch main && git pull
+DRY_RUN=1 ./deploy.sh   # cek prasyarat dan tampilkan perintahnya saja
+./deploy.sh             # build 2 image -> job migrate -> deploy service -> smoke test
 ```
+
+Skrip hanya mau jalan dari `origin/main` yang bersih dan CI-nya hijau, meng-upload `git archive HEAD` (file yang tidak di-track tidak ikut), dan men-tag kedua image dengan SHA commit. Yang diganti hanya image service dan job, sedangkan env, secret, service account, dan resource tetap seperti di Cloud Run. Di akhir, skrip mencetak perintah rollback ke revisi sebelumnya.
 
 Panduan operasional lengkap (least-privilege Service Account, daftar Secret Manager, perintah `gcloud run deploy` penuh, seeding produksi, registrasi webhook Telegram, Cloud Scheduler, rollback, dan rotasi secret) tersedia di **[docs/deployment.md](docs/deployment.md)**.
 
