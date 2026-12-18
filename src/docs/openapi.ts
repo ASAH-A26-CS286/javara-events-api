@@ -1155,6 +1155,8 @@ export const openApiSpec: JsonObject = {
             get: {
                 tags: ["Events"],
                 summary: "Ambil daftar event dengan filter opsional",
+                description:
+                    "Event mendatang (termasuk yang berlangsung hari ini, WIB) ditampilkan lebih dulu, diurutkan dari yang paling dekat. Event lampau menyusul di halaman akhir, diurutkan dari yang paling baru lewat.",
                 parameters: [
                     {
                         name: "status",
