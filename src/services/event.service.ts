@@ -65,7 +65,68 @@ export function serializeEvent(event: EventWithRegistrationCount) {
     };
 }
 
-export async function listEvents(filter: ListEventsFilter) {
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Batas antara event "mendatang" dan "lampau": awal hari ini (00:00 WIB) dalam UTC.
+ * Event yang berlangsung hari ini tetap dianggap mendatang sampai hari berganti,
+ * karena event tidak punya waktu selesai.
+ */
+export function startOfTodayWibUtc(now: Date = new Date()): Date {
+    const wibMs = now.getTime() + WIB_OFFSET_MS;
+    return new Date(wibMs - (((wibMs % DAY_MS) + DAY_MS) % DAY_MS) - WIB_OFFSET_MS);
+}
+
+export interface SegmentSlice {
+    skip: number;
+    take: number;
+}
+
+/**
+ * Petakan satu jendela offset (`skip`/`take`) ke dua segmen berurutan: segmen pertama
+ * berisi `firstCount` baris, segmen kedua menyambung setelahnya. `take` 0 berarti segmen
+ * tersebut tidak perlu di-query.
+ */
+export function splitPageAcrossSegments(
+    skip: number,
+    take: number,
+    firstCount: number,
+): { first: SegmentSlice; second: SegmentSlice } {
+    const firstTake = Math.max(0, Math.min(take, firstCount - skip));
+    const secondSkip = Math.max(0, skip - firstCount);
+    return {
+        first: { skip: Math.min(skip, firstCount), take: firstTake },
+        second: { skip: secondSkip, take: take - firstTake },
+    };
+}
+
+export interface EventListRepository {
+    countEvents(where: Prisma.EventWhereInput): Promise<number>;
+    findEvents(args: {
+        where: Prisma.EventWhereInput;
+        orderBy: Prisma.EventOrderByWithRelationInput[];
+        skip: number;
+        take: number;
+    }): Promise<EventWithRegistrationCount[]>;
+}
+
+const defaultEventListRepository: EventListRepository = {
+    countEvents(where) {
+        return prisma.event.count({ where });
+    },
+    findEvents({ where, orderBy, skip, take }) {
+        return prisma.event.findMany({
+            where,
+            include: eventRegistrationCountInclude,
+            orderBy,
+            skip,
+            take,
+        });
+    },
+};
+
+export function buildEventListWhere(filter: ListEventsFilter): Prisma.EventWhereInput {
     const where: Prisma.EventWhereInput = {};
 
     if (filter.status) {
@@ -81,18 +142,52 @@ export async function listEvents(filter: ListEventsFilter) {
         };
     }
 
-    const [totalItems, events] = await Promise.all([
-        prisma.event.count({ where }),
-        prisma.event.findMany({
-            where,
-            include: eventRegistrationCountInclude,
-            // `id` sebagai tie-breaker agar urutan antar-halaman stabil saat scheduledAt sama.
-            orderBy: [{ scheduledAt: "asc" }, { id: "asc" }],
-            ...toSkipTake(filter),
-        }),
+    return where;
+}
+
+/**
+ * Urutan daftar event: event mendatang (termasuk hari ini) lebih dulu, dari yang paling
+ * dekat; event lampau menyusul di halaman akhir, dari yang paling baru lewat.
+ */
+export async function listEvents(
+    filter: ListEventsFilter,
+    repo: EventListRepository = defaultEventListRepository,
+    now: Date = new Date(),
+) {
+    const where = buildEventListWhere(filter);
+    const cutoff = startOfTodayWibUtc(now);
+    const upcomingWhere: Prisma.EventWhereInput = {
+        AND: [where, { scheduledAt: { gte: cutoff } }],
+    };
+    const pastWhere: Prisma.EventWhereInput = { AND: [where, { scheduledAt: { lt: cutoff } }] };
+
+    const [upcomingCount, pastCount] = await Promise.all([
+        repo.countEvents(upcomingWhere),
+        repo.countEvents(pastWhere),
     ]);
 
-    return paginate(events.map(serializeEvent), filter, totalItems);
+    const { skip, take } = toSkipTake(filter);
+    const { first, second } = splitPageAcrossSegments(skip, take, upcomingCount);
+
+    // `id` sebagai tie-breaker agar urutan antar-halaman stabil saat scheduledAt sama.
+    const [upcoming, past] = await Promise.all([
+        first.take > 0
+            ? repo.findEvents({
+                  where: upcomingWhere,
+                  orderBy: [{ scheduledAt: "asc" }, { id: "asc" }],
+                  ...first,
+              })
+            : Promise.resolve([]),
+        second.take > 0 && second.skip < pastCount
+            ? repo.findEvents({
+                  where: pastWhere,
+                  orderBy: [{ scheduledAt: "desc" }, { id: "asc" }],
+                  ...second,
+              })
+            : Promise.resolve([]),
+    ]);
+
+    return paginate([...upcoming, ...past].map(serializeEvent), filter, upcomingCount + pastCount);
 }
 
 export async function getEventById(eventId: string) {
