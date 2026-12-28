@@ -10,4 +10,7 @@ export const loginSchema = Joi.object({
         "string.empty": "Password wajib diisi",
         "any.required": "Password wajib diisi",
     }),
+    remember_me: Joi.boolean().default(false).messages({
+        "boolean.base": "remember_me harus berupa boolean",
+    }),
 });

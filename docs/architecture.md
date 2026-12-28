@@ -259,7 +259,7 @@ erDiagram
 ## 4. Ringkasan Keamanan & Kendali Beban
 
 - **Password Admin:** Di-hash dengan `crypto.scrypt` + salt acak per akun dan dibandingkan menggunakan `crypto.timingSafeEqual` ([src/lib/password.ts](../src/lib/password.ts)).
-- **Token Admin:** JWT HS256 (berlaku 24 jam) ditandatangani dengan `JWT_SECRET` wajib-isi (server menolak boot bila kosong).
+- **Token Admin:** JWT HS256 (berlaku 24 jam, atau 7 hari bila login dengan `remember_me: true`) ditandatangani dengan `JWT_SECRET` wajib-isi (server menolak boot bila kosong).
 - **Rate Limiting:**
   - Login admin (`POST /api/v1/auth/login`): dibatasi per IP untuk menahan brute-force.
   - Chat web (`POST /api/v1/chat`): maks **10 pesan/menit** per IP dan per `session_id` (sliding window berkapasitas memori terbatas).

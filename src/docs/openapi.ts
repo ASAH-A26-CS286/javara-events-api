@@ -228,6 +228,12 @@ export const openApiSpec: JsonObject = {
                 properties: {
                     email: { type: "string", format: "email", example: "admin@javara.co.id" },
                     password: { type: "string", minLength: 1, example: "secret123" },
+                    remember_me: {
+                        type: "boolean",
+                        default: false,
+                        description:
+                            "`true`: token berlaku 7 hari. `false` atau tidak dikirim: token berlaku 24 jam.",
+                    },
                 },
             },
             AdminProfile: {
@@ -245,7 +251,12 @@ export const openApiSpec: JsonObject = {
                 properties: {
                     access_token: { type: "string" },
                     token_type: { type: "string", example: "Bearer" },
-                    expires_in: { type: "integer", example: 86400 },
+                    expires_in: {
+                        type: "integer",
+                        description:
+                            "Masa berlaku token dalam detik: 86400 (24 jam) atau 604800 (7 hari) bila `remember_me: true`",
+                        example: 86400,
+                    },
                     admin: {
                         type: "object",
                         properties: {

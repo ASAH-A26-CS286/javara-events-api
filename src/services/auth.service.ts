@@ -7,6 +7,7 @@ import { prisma } from "../lib/prisma";
 export { hashPassword, verifyPassword };
 
 const TOKEN_TTL_SECONDS = 60 * 60 * 24; // 24 jam
+const REMEMBER_ME_TTL_SECONDS = TOKEN_TTL_SECONDS * 7; // 7 hari, bila admin memilih "Ingat saya"
 
 export interface AdminTokenPayload {
     sub: string;
@@ -40,11 +41,15 @@ function fromBase64Url(input: string): string {
     return Buffer.from(normalized + "=".repeat(padLength), "base64").toString("utf8");
 }
 
-export function signAdminToken(admin: { id: string; email: string; name: string }): {
+export function signAdminToken(
+    admin: { id: string; email: string; name: string },
+    rememberMe = false,
+): {
     token: string;
     expiresIn: number;
 } {
     const secret = getJwtSecret();
+    const expiresIn = rememberMe ? REMEMBER_ME_TTL_SECONDS : TOKEN_TTL_SECONDS;
     const now = Math.floor(Date.now() / 1000);
 
     const headerSegment = toBase64Url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
@@ -54,7 +59,7 @@ export function signAdminToken(admin: { id: string; email: string; name: string 
         name: admin.name,
         role: "admin",
         iat: now,
-        exp: now + TOKEN_TTL_SECONDS,
+        exp: now + expiresIn,
     };
     const payloadSegment = toBase64Url(JSON.stringify(payload));
     const signingInput = `${headerSegment}.${payloadSegment}`;
@@ -63,7 +68,7 @@ export function signAdminToken(admin: { id: string; email: string; name: string 
 
     return {
         token: `${signingInput}.${toBase64Url(signature)}`,
-        expiresIn: TOKEN_TTL_SECONDS,
+        expiresIn,
     };
 }
 
@@ -109,7 +114,7 @@ export function verifyAdminToken(token: string): AdminTokenPayload {
     return parsedPayload;
 }
 
-export async function loginAdmin(emailInput: string, passwordInput: string) {
+export async function loginAdmin(emailInput: string, passwordInput: string, rememberMe = false) {
     const normalizedEmail = emailInput.trim().toLowerCase();
 
     const admin = await prisma.admin.findFirst({
@@ -132,11 +137,14 @@ export async function loginAdmin(emailInput: string, passwordInput: string) {
         throw new AppError(errors.INVALID_CREDENTIALS);
     }
 
-    const { token, expiresIn } = signAdminToken({
-        id: admin.id,
-        email: admin.email,
-        name: admin.name,
-    });
+    const { token, expiresIn } = signAdminToken(
+        {
+            id: admin.id,
+            email: admin.email,
+            name: admin.name,
+        },
+        rememberMe,
+    );
 
     return {
         access_token: token,

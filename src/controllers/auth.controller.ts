@@ -7,7 +7,7 @@ import { loginSchema } from "../validators/auth.validator";
 
 export async function handleAdminLogin(req: Request, res: Response) {
     const body = validate(loginSchema, req.body, { stripUnknown: true });
-    const session = await loginAdmin(body.email, body.password);
+    const session = await loginAdmin(body.email, body.password, body.remember_me);
     return sendSuccess(res, 200, "Login admin berhasil", session);
 }
 
