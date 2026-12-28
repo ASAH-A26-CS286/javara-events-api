@@ -66,6 +66,90 @@ void describe("parseAdminSeedConfig", () => {
     });
 });
 
+void describe("login remember_me", () => {
+    const DAY_SECONDS = 60 * 60 * 24;
+    const password = "JavaraAdmin2026!";
+    let server: http.Server;
+    let loginUrl: string;
+    let restorePrisma: () => void;
+    let verifyAdminToken: typeof import("../src/services/auth.service").verifyAdminToken;
+
+    before(async () => {
+        const [{ createApp }, { prisma }, authService] = await Promise.all([
+            import("../src/app"),
+            import("../src/lib/prisma"),
+            import("../src/services/auth.service"),
+        ]);
+        verifyAdminToken = authService.verifyAdminToken;
+
+        const admin = {
+            id: "00000000-0000-4000-8000-000000000001",
+            email: "admin@javara.co.id",
+            name: "Admin Javara",
+            passwordHash: hashPassword(password),
+            createdAt: new Date(),
+        };
+        // Model Prisma berupa Proxy sehingga mock.method tidak bisa dipakai; ganti delegate-nya langsung.
+        const originalDelegate = prisma.admin;
+        const setDelegate = (value: unknown) =>
+            Object.defineProperty(prisma, "admin", { value, configurable: true });
+        setDelegate({ findFirst: () => Promise.resolve(admin) });
+        restorePrisma = () => setDelegate(originalDelegate);
+
+        server = http.createServer(createApp());
+        await new Promise<void>((resolve) => {
+            server.listen(0, "127.0.0.1", () => resolve());
+        });
+        const address = server.address() as AddressInfo;
+        loginUrl = `http://127.0.0.1:${address.port}/api/v1/auth/login`;
+    });
+
+    after(async () => {
+        restorePrisma();
+        await new Promise<void>((resolve, reject) => {
+            server.close((err) => {
+                if (err) reject(err);
+                else resolve();
+            });
+        });
+    });
+
+    function login(extra: Record<string, unknown>) {
+        return fetch(loginUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: "admin@javara.co.id", password, ...extra }),
+        });
+    }
+
+    const cases: Array<{ name: string; extra: Record<string, unknown>; ttl: number }> = [
+        { name: "omitted", extra: {}, ttl: DAY_SECONDS },
+        { name: "false", extra: { remember_me: false }, ttl: DAY_SECONDS },
+        { name: "true", extra: { remember_me: true }, ttl: DAY_SECONDS * 7 },
+    ];
+
+    for (const { name, extra, ttl } of cases) {
+        void it(`issues a token valid for ${ttl} seconds when remember_me is ${name}`, async () => {
+            const response = await login(extra);
+            assert.equal(response.status, 200);
+
+            const { data } = (await response.json()) as {
+                data: { access_token: string; expires_in: number };
+            };
+            const payload = verifyAdminToken(data.access_token);
+            assert.equal(data.expires_in, ttl);
+            assert.equal(payload.exp - payload.iat, ttl);
+        });
+    }
+
+    void it("rejects a non-boolean remember_me with 422", async () => {
+        const response = await login({ remember_me: "mungkin" });
+        const payload = (await response.json()) as ApiErrorPayload;
+        assert.equal(response.status, 422);
+        assert.equal(payload.error?.code, ErrorCode.VALIDATION_ERROR);
+    });
+});
+
 void describe("admin route protection with requireAdminAuth", () => {
     let server: http.Server;
     let baseUrl: string;
